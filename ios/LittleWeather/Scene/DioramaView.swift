@@ -17,8 +17,14 @@ struct DioramaView: UIViewRepresentable {
         let v = StageView()
         v.backgroundColor = .clear
         v.isOpaque = false
+        #if targetEnvironment(simulator)
+        // simulators without a graphics chip can't keep up, and starve the rest of the app
+        v.antialiasingMode = .none
+        v.preferredFramesPerSecond = 5
+        #else
         v.antialiasingMode = .multisampling4X
         v.preferredFramesPerSecond = 60
+        #endif
         v.autoenablesDefaultLighting = false
         v.delegate = context.coordinator
         v.onLayout = { [weak c = context.coordinator] in c?.resize($0) }
