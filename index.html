@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Little Weather</title>
+  <meta name="claude:search" content="A weather app where each place is a small floating 3D world: a Tokyo street corner, an alpine chalet, a lighthouse cove, a desert roadside. Rain, snow, fog, wind and daylight play out on it. Scrub or play through the day, compare the week, and switch places. Also known as a diorama or isometric weather app.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8abaee">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+</head>
+<body data-tab="today">
+  <main>
+    <section class="panel" id="today" aria-label="Today">
+      <header class="today-head">
+        <div>
+          <h1 id="place"></h1>
+          <p id="outlook"></p>
+        </div>
+        <p class="temp" id="temp"></p>
+      </header>
+      <div class="world"><i class="shade"></i><canvas id="today-view" tabindex="0" role="img"></canvas>
+        <button id="scenery" title="Change scenery" aria-label="Change scenery"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18.500 9.500 7l4 7 2-3 5.500 7.500zM17.500 7.500h.01"/></svg></button></div>
+      <footer class="day">
+        <p class="facts" id="facts"></p>
+        <div class="day-row">
+          <button id="clock" title="Back to now"></button>
+          <button id="play" class="pill"><span>Play day</span><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg></i></button>
+        </div>
+        <div class="curve">
+          <svg id="curve" aria-hidden="true"></svg>
+          <input id="hour" type="range" min="0" max="23.95" step="0.05" aria-label="Time of day">
+        </div>
+        <div class="ticks" aria-hidden="true"><span>6 AM</span><span>Noon</span><span>6 PM</span></div>
+      </footer>
+    </section>
+
+    <section class="panel" id="week" aria-label="This week">
+      <header class="week-head">
+        <h2 id="weekday"></h2>
+        <p id="day-text"></p>
+      </header>
+      <div class="world"><i class="shade"></i><canvas id="week-view" tabindex="0" role="img"></canvas></div>
+      <div class="card">
+        <div class="card-head"><span id="total-label"></span><strong id="total"></strong></div>
+        <div id="days" role="group" aria-label="Days"></div>
+      </div>
+    </section>
+
+    <section class="panel" id="places" aria-label="Places">
+      <header class="places-head">
+        <h2>Places</h2>
+        <button id="unit" class="round"></button>
+        <button id="add" class="round" aria-label="Add a place"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </header>
+      <ul id="list"></ul>
+    </section>
+  </main>
+
+  <div id="notice" role="status" hidden><span></span><button>Retry</button></div>
+  <nav aria-label="Views">
+    <button data-go="today">Today</button><button data-go="week">Week</button><button data-go="places">Places</button>
+  </nav>
+
+  <dialog id="search" aria-label="Add a place">
+    <form id="search-form">
+      <input id="query" type="search" placeholder="Search for a city" aria-label="Search for a city" autocomplete="off">
+      <button type="button" id="close">Done</button>
+    </form>
+    <button id="locate" class="result" type="button">Use my location</button>
+    <p id="search-note" role="status"></p>
+    <ul id="results"></ul>
+  </dialog>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
