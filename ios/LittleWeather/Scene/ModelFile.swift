@@ -33,7 +33,10 @@ struct ModelFile: @unchecked Sendable {
     }
 
     /// A fresh node tree that shares vertex data but draws with the given material.
+    /// Worlds are built on several threads, and SceneKit objects can't be copied by two at once.
     func instance(_ material: SCNMaterial) -> SCNNode {
+        Self.lock.lock()
+        defer { Self.lock.unlock() }
         let copy = root.clone()
         copy.enumerateHierarchy { node, _ in
             guard let geometry = node.geometry?.copy() as? SCNGeometry else { return }

@@ -45,7 +45,8 @@ final class WeatherTests: XCTestCase {
     func testPlacePicturesAreDrawnOnClearBackground() async throws {
         for place in Place.defaults {
             let began = Date.now
-            let image = await Snapshots.shared.picture(place.scenery, SceneState(), size: CGSize(width: 186, height: 168))
+            let drawn = await Snapshots.shared.picture(place.scenery, SceneState(), size: CGSize(width: 186, height: 168))
+            let image = try XCTUnwrap(drawn, "\(place.name) is missing")
             print("PICTURE", place.name, image.size, image.scale, Date.now.timeIntervalSince(began))
             let cg = try XCTUnwrap(image.cgImage)
             var pixels = [UInt8](repeating: 0, count: 100 * 100 * 4)

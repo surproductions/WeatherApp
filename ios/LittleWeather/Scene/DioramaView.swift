@@ -143,14 +143,39 @@ actor Snapshots {
     private let renderer = SCNRenderer(device: MTLCreateSystemDefaultDevice())
     private var worlds: [Scenery: Diorama] = [:]
 
-    func picture(_ scenery: Scenery, _ state: SceneState, size: CGSize) -> UIImage {
+    func picture(_ scenery: Scenery, _ state: SceneState, size: CGSize) async -> UIImage? {
         let world = worlds[scenery] ?? Diorama(scenery)
         worlds[scenery] = world
         world.frame(size: size, top: 0, bottom: 0, zoom: 0.94)
         world.update(state, time: 104, yaw: 0.1, still: true)
-        renderer.scene = world.scene
-        renderer.pointOfView = world.camera
-        renderer.autoenablesDefaultLighting = false
-        return renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+        SCNTransaction.flush()
+        // SceneKit can hand back an empty picture while shaders are still compiling, so look before using it
+        for attempt in 0..<8 {
+            renderer.scene = world.scene
+            renderer.pointOfView = world.camera
+            renderer.autoenablesDefaultLighting = false
+            _ = renderer.prepare(world.scene, shouldAbortBlock: nil)
+            let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
+            if Self.hasContent(image) { return image }
+            Trace.mark("blank picture of \(scenery.rawValue), attempt \(attempt + 1)")
+            try? await Task.sleep(for: .milliseconds(250))
+            if Task.isCancelled { return nil }
+            // another place may have used the same world during the pause
+            world.frame(size: size, top: 0, bottom: 0, zoom: 0.94)
+            world.update(state, time: 104, yaw: 0.1, still: true)
+            SCNTransaction.flush()
+        }
+        return nil
+    }
+
+    private static func hasContent(_ image: UIImage) -> Bool {
+        guard let picture = image.cgImage else { return false }
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        return pixels.withUnsafeMutableBytes { raw in
+            guard let c = CGContext(data: raw.baseAddress, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpaceCreateDeviceRGB(),
+                                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(picture, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+            return stride(from: 3, to: raw.count, by: 4).filter { raw[$0] > 200 }.count > 25
+        }
     }
 }

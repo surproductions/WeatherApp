@@ -78,7 +78,7 @@ struct PlaceCard: View {
         .task(id: Key(scenery: place.scenery, state: moment?.state)) {
             guard let state = moment?.state else { return }
             let new = await Snapshots.shared.picture(place.scenery, state, size: CGSize(width: Self.size.width * 3, height: Self.size.height * 3))
-            withAnimation { picture = new }
+            if let new { withAnimation { picture = new } }
         }
     }
 
