@@ -76,7 +76,7 @@ struct DioramaView: UIViewRepresentable {
             Self.workshop.async { [weak self, weak view] in
                 guard let self else { return }
                 let d = Diorama(s)
-                let (state, size, insets) = lock.withLock { (goal, self.size, self.insets) }
+                let (state, size, insets) = self.lock.withLock { (self.goal, self.size, self.insets) }
                 d.frame(size: size, top: insets.top, bottom: insets.bottom)
                 d.update(state, time: 0, yaw: 0)
                 Trace.mark("world built")
