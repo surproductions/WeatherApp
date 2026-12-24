@@ -33,8 +33,7 @@ struct DioramaView: UIViewRepresentable {
             c.show(scenery, in: v)
         }
         c.resize(v.bounds.size)
-        v.rendersContinuously = isActive
-        v.isPlaying = isActive
+        c.setActive(isActive, in: v)
     }
 
     final class StageView: SCNView {
@@ -53,7 +52,10 @@ struct DioramaView: UIViewRepresentable {
         private var still = false, held = false
         private var yaw = 0.0, spin = 0.0, last = 0.0
         private var size = CGSize.zero, insets = (top: 0.0, bottom: 0.0), needsFrame = true
+        /// Only touched on the main thread.
         private(set) var scenery: Scenery?
+        private var active = false
+        private static let workshop = DispatchQueue(label: "diorama-workshop", qos: .userInitiated)
 
         func set(goal: SceneState, still: Bool, top: Double, bottom: Double) {
             lock.withLock {
@@ -67,12 +69,47 @@ struct DioramaView: UIViewRepresentable {
             lock.withLock { if size != s { size = s; needsFrame = true } }
         }
 
+        /// Builds the world and compiles its shaders in the background, then fades it in.
+        /// The text on screen never waits for it.
         func show(_ s: Scenery, in view: SCNView) {
-            let d = Diorama(s)
             scenery = s
+            Self.workshop.async { [weak self, weak view] in
+                guard let self else { return }
+                let d = Diorama(s)
+                let (state, size, insets) = lock.withLock { (goal, self.size, self.insets) }
+                d.frame(size: size, top: insets.top, bottom: insets.bottom)
+                d.update(state, time: 0, yaw: 0)
+                Trace.mark("world built")
+                DispatchQueue.main.async {
+                    guard let view, self.scenery == s else { return }
+                    view.prepare([d.scene]) { _ in
+                        DispatchQueue.main.async { self.reveal(d, s, in: view) }
+                    }
+                }
+            }
+        }
+
+        private func reveal(_ d: Diorama, _ s: Scenery, in view: SCNView) {
+            guard scenery == s else { return } // another one was picked meanwhile
+            Trace.mark("world shown")
             lock.withLock { diorama = d; now = nil; needsFrame = true }
+            view.alpha = 0
             view.scene = d.scene
             view.pointOfView = d.camera
+            play(view)
+            UIView.animate(withDuration: 0.35) { view.alpha = 1 }
+        }
+
+        func setActive(_ on: Bool, in view: SCNView) {
+            guard active != on else { return }
+            active = on
+            play(view)
+        }
+
+        private func play(_ view: SCNView) {
+            let on = active && view.scene != nil
+            view.rendersContinuously = on
+            view.isPlaying = on
         }
 
         @objc func pan(_ g: UIPanGestureRecognizer) {

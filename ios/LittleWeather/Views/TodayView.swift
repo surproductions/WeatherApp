@@ -52,6 +52,7 @@ struct TodayView: View {
             }
             .foregroundStyle(sky.topInk)
             .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { header = $0 }
+            .onAppear { Trace.mark("today text") }
 
             Spacer(minLength: 0).allowsHitTesting(false)
 

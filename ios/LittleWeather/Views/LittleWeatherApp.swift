@@ -4,6 +4,8 @@ import SwiftUI
 struct LittleWeatherApp: App {
     @State private var store = WeatherStore()
 
+    init() { Trace.start() }
+
     var body: some Scene {
         WindowGroup { RootView().environment(store) }
     }

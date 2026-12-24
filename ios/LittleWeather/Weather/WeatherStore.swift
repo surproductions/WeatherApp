@@ -76,6 +76,7 @@ final class WeatherStore {
             // never swap a real forecast for a sample one
             forecasts[place.id] = .sample(for: place)
         }
+        Trace.mark("forecast \(place.id)")
     }
 
     // MARK: Units
