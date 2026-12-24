@@ -45,6 +45,18 @@ jobs:
           shot 5-desert -demoSample YES -demoPlace marfa -demoHour 13
           shot 6-places -demoSample YES -demoTab places
           shot 7-live -demoSample NO -demoTab places
+      - name: Launch diagnosis
+        run: |
+          APP=com.surproductions.littleweather
+          for n in 1 2 3 4 5 6; do
+            PID=$(xcrun simctl launch --terminate-running-process "$ID" $APP -demoSample YES -demoPlace peggys-cove -demoHour 17.5 | awk '{print $2}')
+            for at in 5 12 25; do
+              [ $at = 5 ] && sleep 5; [ $at = 12 ] && sleep 6; [ $at = 25 ] && sleep 12
+              echo "=== launch $n at ${at}s $(ps -o %cpu=,time= -p $PID) load $(sysctl -n vm.loadavg)" >> shots/diag.txt
+              sample $PID 1 -mayDie 2>/dev/null | awk '/Call graph/{on=1} /Total number/{on=0} on' | cut -c1-190 | grep -vE '^$' | head -70 >> shots/diag.txt || true
+            done
+            xcrun simctl io "$ID" screenshot --type=png shots/d$n.png; sips -Z 500 shots/d$n.png >/dev/null
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: shots, if-no-files-found: ignore }
@@ -76,4 +88,4 @@ jobs:
           gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --target "$GITHUB_SHA" \
             --title "Little Weather for iPhone (unsigned)" \
             --notes "Unsigned build for iOS 18 or later. Sign it with your own Apple ID before installing, for example with Sideloadly or AltStore."
-          gh release upload ios-latest LittleWeather.ipa shots/*.png shots/summary.txt --clobber
+          gh release upload ios-latest LittleWeather.ipa shots/*.png shots/*.txt --clobber

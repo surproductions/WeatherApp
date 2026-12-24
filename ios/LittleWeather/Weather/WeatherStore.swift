@@ -64,9 +64,9 @@ final class WeatherStore {
 
     func refresh() async {
         loadedAt = .now
-        await withTaskGroup(of: Void.self) { group in
-            for place in places { group.addTask { await self.load(place) } }
-        }
+        // separate tasks, so that leaving a screen or the app halfway doesn't cancel the downloads
+        let loads = places.map { place in Task { await load(place) } }
+        for l in loads { await l.value }
     }
 
     private func load(_ place: Place) async {
