@@ -152,7 +152,7 @@ actor Snapshots {
     private var worlds: [Scenery: Diorama] = [:]
 
     func picture(_ scenery: Scenery, _ state: SceneState, size: CGSize) async -> UIImage? {
-        let world = worlds[scenery] ?? Diorama(scenery)
+        let world = worlds[scenery] ?? Diorama(scenery, isPicture: true)
         worlds[scenery] = world
         world.frame(size: size, top: 0, bottom: 0, zoom: 0.94)
         world.update(state, time: 104, yaw: 0.1, still: true)

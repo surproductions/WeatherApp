@@ -59,6 +59,27 @@ final class WeatherTests: XCTestCase {
         }
     }
 
+    /// Clouds, beams and roofs must end inside the picture, not at its edge.
+    func testPlacePicturesHaveCleanEdges() async throws {
+        var overcast = SceneState()
+        overcast.cloud = 1
+        overcast.alt = -20
+        for place in Place.defaults {
+            let drawn = await Snapshots.shared.picture(place.scenery, overcast, size: CGSize(width: 372, height: 336))
+            let cg = try XCTUnwrap(drawn?.cgImage, place.name)
+            let w = 372, h = 336
+            var pixels = [UInt8](repeating: 0, count: w * h * 4)
+            let ctx = try XCTUnwrap(CGContext(data: &pixels, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            func painted(_ x: Int, _ y: Int) -> Bool { pixels[(y * w + x) * 4 + 3] > 40 }
+            let rows = (0..<w).filter { painted($0, 1) || painted($0, h - 2) }.count
+            let columns = (0..<h).filter { painted(1, $0) || painted(w - 2, $0) }.count
+            XCTAssertEqual(rows, 0, "\(place.name) is cut off at the top or bottom")
+            XCTAssertEqual(columns, 0, "\(place.name) is cut off at a side")
+        }
+    }
+
     func testEverySceneLoadsAndDressesForTheWeek() {
         for place in Place.defaults {
             let world = Diorama(place.scenery), f = Forecast.sample(for: place)

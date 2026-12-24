@@ -21,10 +21,14 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             TodayView(isShown: tab == .today, isActive: tab == .today && phase == .active)
+                // these two fit on one screen without scrolling, so text can only grow so far
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .tabItem { Label("Today", systemImage: "sun.max.fill") }.tag(Tab.today)
             WeekView(isShown: tab == .week, isActive: tab == .week && phase == .active)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .tabItem { Label("Week", systemImage: "calendar") }.tag(Tab.week)
             PlacesView(isShown: tab == .places) { tab = .today }
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
                 .tabItem { Label("Places", systemImage: "square.stack.fill") }.tag(Tab.places)
         }
         .task(id: phase) {
@@ -52,7 +56,7 @@ struct SampleNotice: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "wifi.exclamationmark")
-                    Text(trying ? "Trying again…" : "Sample forecast · Retry").lineLimit(1).fixedSize()
+                    Text(trying ? "Trying again…" : "Sample forecast · Retry").lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 12).padding(.vertical, 7)

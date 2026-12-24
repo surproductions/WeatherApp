@@ -27,6 +27,13 @@ final class UsingTheAppTests: XCTestCase {
     private func see(_ text: String, _ seconds: Double = 15, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: seconds), "“\(text)” isn't on screen", file: file, line: line)
     }
+    /// Nothing may stick out at the sides.
+    private func staysOnScreen(_ what: String) {
+        let width = app.windows.firstMatch.frame.width
+        for text in app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex where text.exists && !text.frame.isEmpty {
+            XCTAssertTrue(text.frame.minX >= -1 && text.frame.maxX <= width + 1, "\(what): “\(text.label)” sticks out, \(text.frame)")
+        }
+    }
     private func tab(_ name: String) { app.tabBars.buttons[name].tap() }
     private func card(_ place: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", place)).firstMatch }
     /// The button that shows the time, such as "3:30 PM".
@@ -199,9 +206,16 @@ final class UsingTheAppTests: XCTestCase {
     }
 
     func testLargeText() {
-        open(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
-        see("Tokyo")
-        for name in ["Today", "Week", "Places"] { tab(name); sleep(4); picture("large-\(name.lowercased())") }
+        for (size, label) in [("XXXL", "big"), ("AccessibilityXXXL", "biggest")] {
+            open(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory" + size])
+            see("Tokyo")
+            for name in ["Today", "Week", "Places"] {
+                tab(name)
+                sleep(4)
+                picture("\(label)-\(name.lowercased())")
+                staysOnScreen("\(name) with \(label) text")
+            }
+        }
     }
 
     /// Apple's own check for cut-off text, small buttons, weak contrast and missing labels.

@@ -7,6 +7,8 @@ struct WeekView: View {
     @State private var day = UserDefaults.standard.integer(forKey: "demoDay")
     @State private var header = 0.0
     @State private var card = 0.0
+    /// Room for the two temperatures in a column.
+    @ScaledMetric(relativeTo: .footnote) private var figures = 46.0
 
     var body: some View {
         let place = store.current
@@ -48,9 +50,9 @@ struct WeekView: View {
         let hi = f.days.map(\.max).max() ?? 0, lo = f.days.map(\.min).min() ?? 0
         return VStack(spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(total.name) in \(place.name)").font(.callout.weight(.semibold))
+                Text("\(total.name) in \(place.name)").font(.callout.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
                 Spacer()
-                Text(total.amount).font(.title2.weight(.heavy)).contentTransition(.numericText())
+                Text(total.amount).font(.title2.weight(.heavy)).lineLimit(1).fixedSize().contentTransition(.numericText())
             }
             .padding(.horizontal, 8)
             HStack(spacing: 2) {
@@ -76,9 +78,9 @@ struct WeekView: View {
                 Capsule().fill(LinearGradient(colors: [Self.heat(d.max), Self.heat(d.min)], startPoint: .top, endPoint: .bottom)).frame(width: 10, height: length)
                 Text(store.degrees(d.min))
             }
-            .font(.footnote.bold().monospacedDigit())
+            .font(.footnote.bold().monospacedDigit()).lineLimit(1).minimumScaleFactor(0.6)
             .padding(.top, top)
-            .frame(height: track + 46, alignment: .top)
+            .frame(height: track + figures, alignment: .top)
         }
         .padding(.vertical, 11)
         .frame(maxWidth: .infinity)

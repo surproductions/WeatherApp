@@ -48,6 +48,8 @@ struct PlaceCard: View {
     @Environment(WeatherStore.self) private var store
     @State private var picture: UIImage?
 
+    /// Grows with the text, so that two lines and the temperature always fit.
+    @ScaledMetric(relativeTo: .subheadline) private var height = 128.0
     private static let size = CGSize(width: 186, height: 168)
 
     var body: some View {
@@ -63,7 +65,7 @@ struct PlaceCard: View {
         ZStack(alignment: .bottomLeading) {
             RoundedRectangle(cornerRadius: 30)
                 .fill(LinearGradient(stops: [.init(color: colours.0.color, location: 0.35), .init(color: colours.1.color, location: 1)], startPoint: .leading, endPoint: .trailing))
-                .frame(height: 128).padding(.bottom, 14)
+                .frame(height: height).padding(.bottom, 14)
             HStack {
                 Spacer()
                 if let picture { Image(uiImage: picture).resizable().frame(width: Self.size.width, height: Self.size.height).transition(.opacity) }
@@ -75,9 +77,9 @@ struct PlaceCard: View {
                 Text(moment.map { "\(store.degrees($0.hour.temp))°" } ?? " ").font(.system(size: 36, weight: .heavy)).tracking(-1.5)
             }
             .padding(.vertical, 14).padding(.leading, 20)
-            .frame(maxWidth: 190, maxHeight: 128, alignment: .leading).padding(.bottom, 14)
+            .frame(maxWidth: 190, maxHeight: height, alignment: .leading).padding(.bottom, 14)
         }
-        .frame(height: 168)
+        .frame(height: height + 40)
         .foregroundStyle(.white)
         .contentShape(.rect)
         .accessibilityElement(children: .combine)

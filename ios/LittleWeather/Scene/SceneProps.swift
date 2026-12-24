@@ -12,7 +12,7 @@ final class SceneProps {
     private var sea: SCNMaterial?
     private var smokeAt = SIMD3<Double>()
 
-    init(_ scenery: Scenery, _ body: SCNNode) {
+    init(_ scenery: Scenery, _ body: SCNNode, beams: Bool = true) {
         self.scenery = scenery
         self.body = body
         body.enumerateHierarchy { n, _ in
@@ -23,7 +23,7 @@ final class SceneProps {
         switch scenery {
         case .city: break
         case .alpine: addSmoke([2.45, 3.75, -1.45])
-        case .coast: addSmoke([-2.6, 3.69, -0.95]); addSea(); addBeam(); addGulls()
+        case .coast: addSmoke([-2.6, 3.69, -0.95]); addSea(); addGulls(); if beams { addBeam() }
         case .desert: addWeed()
         }
     }

@@ -13,6 +13,8 @@ final class Diorama: @unchecked Sendable {
     private var clouds: [SCNNode] = []
     private let rain: SCNNode, snow: SCNNode
     private let props: SceneProps
+    /// Small pictures have an edge, so nothing may reach past it.
+    private let isPicture: Bool
 
     /// x, y, z, size, and the cloud cover at which each cloud appears.
     private static let sky: [(SIMD3<Double>, Double, Double)] = [
@@ -20,11 +22,12 @@ final class Diorama: @unchecked Sendable {
         ([2.9, 7.1, 2.9], 0.95, 0.7), ([-2.6, 7.9, -2.4], 1.2, 0.78), ([0.6, 8.1, -3.0], 1.1, 0.86),
     ]
 
-    init(_ scenery: Scenery) {
+    init(_ scenery: Scenery, isPicture: Bool = false) {
         self.scenery = scenery
+        self.isPicture = isPicture
         model = .named(scenery.rawValue)
         body = model.instance(toy)
-        props = SceneProps(scenery, body)
+        props = SceneProps(scenery, body, beams: !isPicture)
         scene.background.contents = UIColor.clear
         scene.rootNode.addChildNode(root)
         root.addChildNode(body)
@@ -145,7 +148,10 @@ final class Diorama: @unchecked Sendable {
             clouds[i].isHidden = k < 0.01
             clouds[i].simdScale = SIMD3(repeating: Float(max(k, 0.01)))
             let drift = still ? 0 : sin(t * (0.1 + s.wind * 0.12) + n * 1.9) * 0.9
-            clouds[i].simdPosition = SIMD3<Float>(Float(at.x + drift), Float(at.y + (model.height - 6) * 0.75 + sin(t * 0.5 + n) * 0.1), Float(at.z - drift))
+            var y = at.y + (model.height - 6) * 0.75 + sin(t * 0.5 + n) * 0.1
+            // as high as a cloud can float before the camera's upper edge cuts it off
+            if isPicture { y = min(y, 2.1 + (6.7 - size + 0.32 * (at.x + at.z)) / 0.891) }
+            clouds[i].simdPosition = SIMD3<Float>(Float(at.x + drift), Float(y), Float(at.z - drift))
             clouds[i].simdEulerAngles.y = .pi / 4
         }
         let drop = RGB(143, 180, 255).mix(RGB(127, 176, 230), day).linear

@@ -5,6 +5,7 @@ struct TodayView: View {
     var isShown: Bool
     var isActive: Bool
     @Environment(WeatherStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var textSize
 
     /// The hour being looked at; nil follows the clock.
     @State private var picked: Double? = {
@@ -38,19 +39,23 @@ struct TodayView: View {
         let state = SceneState(place, f, day: now.day, hour: hour), sky = SkyColours(state), words = f.outlook(from: index)
 
         VStack(spacing: 0) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(place.name).font(.system(size: 34, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
-                    Text("\(words.fact). \(words.tip)").font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                    SampleNotice(place: place)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(place.name).font(.system(size: 34, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
+                        if !textSize.isAccessibilitySize { outlook(words) }
+                    }
+                    Spacer(minLength: 12)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("\(store.degrees(c.temp))°").font(.system(size: 72, weight: .heavy)).tracking(-4).monospacedDigit().lineLimit(1).fixedSize()
+                            .contentTransition(.numericText(value: c.temp)).animation(.snappy, value: store.degrees(c.temp))
+                            .padding(.vertical, -10).accessibilityLabel("\(store.degrees(c.temp)) degrees")
+                        sceneryMenu(place)
+                    }
                 }
-                Spacer(minLength: 12)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(store.degrees(c.temp))°").font(.system(size: 72, weight: .heavy)).tracking(-4).monospacedDigit().lineLimit(1).fixedSize()
-                        .contentTransition(.numericText(value: c.temp)).animation(.snappy, value: store.degrees(c.temp))
-                        .padding(.vertical, -10).accessibilityLabel("\(store.degrees(c.temp)) degrees")
-                    sceneryMenu(place)
-                }
+                // large text needs the whole width
+                if textSize.isAccessibilitySize { outlook(words) }
+                SampleNotice(place: place)
             }
             .foregroundStyle(sky.topInk)
             .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { header = $0 }
@@ -64,7 +69,7 @@ struct TodayView: View {
                 HStack {
                     Button { playing = false; withAnimation { picked = nil } } label: {
                         HStack(spacing: 8) {
-                            Text(Clock.time(hour)).font(.system(size: 28, weight: .heavy)).tracking(-0.8).monospacedDigit()
+                            Text(Clock.time(hour)).font(.system(size: 28, weight: .heavy)).tracking(-0.8).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                             if picked != nil { Image(systemName: "arrow.counterclockwise").font(.footnote.bold()).opacity(0.7) }
                         }
                     }
@@ -72,7 +77,7 @@ struct TodayView: View {
                     Spacer()
                     Button { playing.toggle() } label: {
                         Label(playing ? "Pause" : "Play day", systemImage: playing ? "pause.fill" : "play.fill")
-                            .font(.subheadline.bold()).padding(.horizontal, 18).frame(height: 44)
+                            .font(.subheadline.bold()).lineLimit(1).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44)
                             .background(.white, in: .capsule).foregroundStyle(SkyColours.ink)
                     }
                 }
@@ -93,6 +98,10 @@ struct TodayView: View {
         .toolbarColorScheme(sky.bottomInk == .white ? .dark : .light, for: .tabBar)
         .preferredColorScheme(isShown ? (sky.whiteTop ? .dark : .light) : nil)
         .sensoryFeedback(.selection, trigger: picked == nil || playing ? 0 : Int(hour))
+    }
+
+    private func outlook(_ words: (fact: String, tip: String)) -> some View {
+        Text("\(words.fact). \(words.tip)").font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
     }
 
     private func sceneryMenu(_ place: Place) -> some View {
