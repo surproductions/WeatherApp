@@ -77,7 +77,7 @@ struct TodayView: View {
                     Spacer()
                     Button { playing.toggle() } label: {
                         Label(playing ? "Pause" : "Play day", systemImage: playing ? "pause.fill" : "play.fill")
-                            .font(.subheadline.bold()).lineLimit(1).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44)
+                            .font(.subheadline.bold()).lineLimit(1).fixedSize().padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 44)
                             .background(.white, in: .capsule).foregroundStyle(SkyColours.ink)
                     }
                 }

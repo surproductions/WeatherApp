@@ -226,9 +226,21 @@ final class UsingTheAppTests: XCTestCase {
             tab(name)
             sleep(4)
             picture("audit-\(name.lowercased())")
-            try app.performAccessibilityAudit { issue in
-                print("AUDIT", name, "|", issue.compactDescription, "|", issue.element?.label ?? "-", "|", issue.element?.frame ?? .zero)
-                return true
+            try audit(name)
+        }
+    }
+
+    /// Missing labels and buttons too small to tap fail the test. The rest is printed for reading, since it includes
+    /// text that is capped on purpose. On a busy machine the audit can run out of time, so that alone is tried again.
+    private func audit(_ screen: String) throws {
+        for attempt in 1...4 {
+            do {
+                return try app.performAccessibilityAudit { issue in
+                    print("AUDIT", screen, "|", issue.compactDescription, "|", issue.element?.label ?? "-", "|", issue.element?.frame ?? .zero)
+                    return issue.auditType != .sufficientElementDescription && issue.auditType != .hitRegion
+                }
+            } catch let error as NSError where error.code == -56 && attempt < 4 {
+                print("AUDIT", screen, "ran out of time, attempt", attempt)
             }
         }
     }

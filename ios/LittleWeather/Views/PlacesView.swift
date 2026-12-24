@@ -72,7 +72,7 @@ struct PlaceCard: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(place.name).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.75)
-                Text(moment?.fact ?? "Loading…").font(.subheadline.weight(.semibold)).lineLimit(2)
+                Text(moment?.fact ?? "Loading…").font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 Text(moment.map { "\(store.degrees($0.hour.temp))°" } ?? " ").font(.system(size: 36, weight: .heavy)).tracking(-1.5)
             }
