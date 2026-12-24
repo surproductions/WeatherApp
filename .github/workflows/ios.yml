@@ -66,6 +66,8 @@ jobs:
           lipo -info Payload/LittleWeather.app/LittleWeather
           zip -qry LittleWeather.ipa Payload
           ls -l LittleWeather.ipa
+      - uses: actions/download-artifact@v7
+        with: { name: screenshots, path: shots }
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,4 +75,4 @@ jobs:
           gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --target "$GITHUB_SHA" \
             --title "Little Weather for iPhone (unsigned)" \
             --notes "Unsigned build for iOS 18 or later. Sign it with your own Apple ID before installing, for example with Sideloadly or AltStore."
-          gh release upload ios-latest LittleWeather.ipa --clobber
+          gh release upload ios-latest LittleWeather.ipa shots/*.png --clobber
