@@ -100,6 +100,7 @@ export function coast() {
   });
   const keeper = person(3.1, 0.2, '#f2c230', '#2f5fa8'); keeper.position.y = 1.09;
   const puffs = smoke(-2.6, Y + 1.95, -0.95);
+  boats.forEach((b, i) => (b.name = `boat${i}`)); keeper.name = 'keeper';
   g.add(k.build(), sides, water, beam, ...boats, ...gulls, keeper, puffs);
 
   const height = (x, z, t, a) => a * (Math.sin(x * 1.1 + t * 1.5) * 0.5 + Math.sin(z * 1.5 - t * 1.2 + x * 0.6) * 0.5 + Math.sin((x + z) * 2.6 + t * 2.3) * 0.22);

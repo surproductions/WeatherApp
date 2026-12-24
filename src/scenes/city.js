@@ -113,6 +113,8 @@ export function city() {
   const tr = train.build(); tr.position.set(4.35, 2.9, 0);
   const people = [person(-2.9, 4.2, '#e2574c', '#f2c230'), person(-0.2, 3.95, '#3e8bd0', '#e8eef7'), person(1.0, 1.15, '#f0a13a', '#e2574c'), person(-2.6, 0.95, '#6a5acd', '#48b5a0')];
   people.forEach((p) => (p.position.y = 0.1));
+  taxi.name = 'taxi'; blue.name = 'blue'; van.name = 'van'; tr.name = 'train';
+  people.forEach((p, i) => (p.name = `person${i}`));
   g.add(taxi, blue, van, tr, ...people);
 
   return {

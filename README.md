@@ -27,3 +27,10 @@ Forecasts and place search come from [Open-Meteo](https://open-meteo.com) and ne
 | `src/stage.js` | One WebGL renderer shared by all views; lighting, clouds, rain, snow |
 | `src/scenes/` | The four scenes, modelled in code with `kit.js` (no 3D files) |
 | `src/main.js` | App state and interface |
+
+## iPhone app
+
+`ios/` is a native SwiftUI and SceneKit app for iOS 18 or later. It shares no code with the web version, only the models: `npm run export-models` turns the scenes in `src/scenes/` into the `.diorama` files it loads.
+
+- **With a Mac:** open `ios/LittleWeather.xcodeproj` in Xcode, choose your team under *Signing & Capabilities*, and run.
+- **Without one:** `.github/workflows/ios.yml` attaches an **unsigned** `LittleWeather.ipa` to the `ios-latest` release. Sign it with your own Apple ID, for example with Sideloadly or AltStore, to install it.

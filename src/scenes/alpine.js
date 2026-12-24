@@ -75,8 +75,8 @@ export function alpine() {
   const A = new THREE.Vector3(-0.35, 2.7, 1.0), B = new THREE.Vector3(-1.9, 4.6, -1.7);
   k.box(A.x, 0, A.z, 0.14, 2.75, 0.14, '#5a6274'); k.box(A.x, 2.65, A.z, 0.5, 0.08, 0.14, '#5a6274');
   const dir = B.clone().sub(A), mid = A.clone().add(B).multiplyScalar(0.5);
-  const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, dir.length(), 5), new THREE.MeshBasicMaterial({ color: '#3c4353' }));
-  cable.position.copy(mid); cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  const tilt = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize()));
+  k.add(new THREE.CylinderGeometry(0.018, 0.018, dir.length(), 5), '#3c4353', mid.x, mid.y, mid.z, { r: [tilt.x, tilt.y, tilt.z], snow: 0 });
   const cab = new Kit();
   cab.box(0, -0.3, 0, 0.03, 0.3, 0.03, '#3c4353').box(0, -0.72, 0, 0.42, 0.44, 0.34, '#dc3038', { bevel: 0.07 }).box(0, -0.52, 0, 0.44, 0.17, 0.27, '#d6ecf7', { glow: '#ffd58a', gi: 1.8, snow: 0 });
   const cabin = cab.build();
@@ -89,7 +89,8 @@ export function alpine() {
   sm.cyl(0, 0.86, 0, 0.17, 0.18, 0.08, '#dc3038');
   const snowman = sm.build(); snowman.position.set(0.2, 0, 3.0);
   const puffs = smoke(2.45, 3.75, -1.45);
-  g.add(k.build(), cable, cabin, snowman, puffs);
+  cabin.name = 'cabin'; snowman.name = 'snowman';
+  g.add(k.build(), cabin, snowman, puffs);
 
   return {
     group: g, height: 6,

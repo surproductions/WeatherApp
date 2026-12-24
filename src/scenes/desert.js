@@ -68,6 +68,7 @@ export function desert() {
   const truck = car('#3fb0a6', '#e6f3f5', true), red = car('#e2574c');
   truck.position.z = 3.05; red.position.z = 2.15; red.rotation.y = Math.PI;
   const weed = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 1), new THREE.MeshLambertMaterial({ color: '#a37a45', wireframe: true }));
+  head.name = 'windpump'; fan.name = 'fan'; truck.name = 'truck'; red.name = 'red';
   g.add(k.build(), head, truck, red, weed);
   let spin = 0, last = 0;
 

@@ -166,6 +166,7 @@ export function person(x, z, shirt, brolly) {
   u.cyl(0.1, 0.35, 0, 0.012, 0.012, 0.5, '#444', { seg: 6 });
   u.cyl(0.1, 0.74, 0, 0.02, 0.32, 0.16, brolly, { seg: 8, flat: true });
   const umbrella = u.build();
+  umbrella.name = 'umbrella';
   g.add(k.build(), umbrella);
   g.position.set(x, 0, z);
   g.userData.umbrella = umbrella;
