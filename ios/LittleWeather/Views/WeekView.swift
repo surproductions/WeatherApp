@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WeekView: View {
+    var isShown: Bool
     var isActive: Bool
     @Environment(WeatherStore.self) private var store
     @State private var day = UserDefaults.standard.integer(forKey: "demoDay")
@@ -22,7 +23,7 @@ struct WeekView: View {
             VStack(spacing: 6) {
                 Text(Clock.weekday(d.date, .wide)).font(.system(size: 34, weight: .heavy)).tracking(-1)
                 Text("\(Sky.describe(d.code)), \(store.degrees(d.max)) degrees").font(.callout.weight(.medium))
-                SampleNotice()
+                SampleNotice(place: place)
             }
             .frame(maxWidth: .infinity)
             .foregroundStyle(sky.topInk)
@@ -38,18 +39,18 @@ struct WeekView: View {
             }
             .accessibilityElement().accessibilityLabel("\(place.name): \(Sky.describe(d.code))")
         }
-        .preferredColorScheme(isActive ? (sky.whiteTop ? .dark : .light) : nil)
+        .preferredColorScheme(isShown ? (sky.whiteTop ? .dark : .light) : nil)
         .sensoryFeedback(.selection, trigger: day)
     }
 
     private func weekCard(_ place: Place, _ f: Forecast, _ day: Int) -> some View {
-        let snowy = f.days.contains { $0.snow >= 0.5 }, d = f.days[day]
+        let total = store.total(f.days[day], in: f)
         let hi = f.days.map(\.max).max() ?? 0, lo = f.days.map(\.min).min() ?? 0
         return VStack(spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(snowy ? "Snow" : "Rain") in \(place.name)").font(.callout.weight(.semibold))
+                Text("\(total.name) in \(place.name)").font(.callout.weight(.semibold))
                 Spacer()
-                Text(snowy ? store.snow(d.snow) : store.rain(d.precip)).font(.title2.weight(.heavy)).contentTransition(.numericText())
+                Text(total.amount).font(.title2.weight(.heavy)).contentTransition(.numericText())
             }
             .padding(.horizontal, 8)
             HStack(spacing: 2) {

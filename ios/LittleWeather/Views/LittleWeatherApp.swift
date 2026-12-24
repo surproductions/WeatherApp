@@ -20,11 +20,11 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            TodayView(isActive: tab == .today && phase == .active)
+            TodayView(isShown: tab == .today, isActive: tab == .today && phase == .active)
                 .tabItem { Label("Today", systemImage: "sun.max.fill") }.tag(Tab.today)
-            WeekView(isActive: tab == .week && phase == .active)
+            WeekView(isShown: tab == .week, isActive: tab == .week && phase == .active)
                 .tabItem { Label("Week", systemImage: "calendar") }.tag(Tab.week)
-            PlacesView { tab = .today }
+            PlacesView(isShown: tab == .places) { tab = .today }
                 .tabItem { Label("Places", systemImage: "square.stack.fill") }.tag(Tab.places)
         }
         .task(id: phase) {
@@ -39,11 +39,13 @@ struct RootView: View {
 
 /// Says when the numbers on screen aren't real, and offers another try.
 struct SampleNotice: View {
+    /// The place on screen; without one, any place counts.
+    var place: Place?
     @Environment(WeatherStore.self) private var store
     @State private var trying = false
 
     var body: some View {
-        if store.showsSample {
+        if place.map({ store.forecasts[$0.id]?.isSample == true }) ?? store.showsSample {
             Button {
                 trying = true
                 Task { await store.refresh(); trying = false }

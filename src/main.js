@@ -24,7 +24,7 @@ const place = () => state.places.find((p) => p.id === state.current) ?? state.pl
 
 const deg = (c) => { const v = Math.round(state.fahrenheit ? c * 1.8 + 32 : c); return `${v < 0 ? '−' : ''}${Math.abs(v)}`; };
 const speed = (k) => (state.fahrenheit ? `${Math.round(k * 0.621)} mph` : `${Math.round(k)} km/h`);
-const depth = (v, unit) => (state.fahrenheit ? `${(unit === 'cm' ? v / 2.54 : v / 25.4).toFixed(1)} in` : `${Math.round(v)} ${unit}`);
+const depth = (v, unit) => (state.fahrenheit ? `${(unit === 'cm' ? v / 2.54 : v / 25.4).toFixed(1)} in` : `${v > 0 && v < 9.95 ? v.toFixed(1) : Math.round(v)} ${unit}`);
 
 // ---------- views ----------
 
@@ -58,8 +58,8 @@ function drawToday() {
   $('clock').textContent = W.clockLabel(hour);
   $('scenery').setAttribute('aria-label', `Scenery: ${SCENES[p.scene]}. Change it`);
   $('hour').value = hour;
-  $('hour').setAttribute('aria-valuetext', `${W.clockLabel(hour)}, ${W.describe(c.code)}, ${deg(c.temp)} degrees`);
-  $('today-view').setAttribute('aria-label', `${p.name} at ${W.clockLabel(hour)}: ${W.describe(c.code)}. Drag or use the arrow keys to turn.`);
+  $('hour').setAttribute('aria-valuetext', `${W.clockLabel(hour)}, ${W.describe(c.code, s.alt < -0.8)}, ${deg(c.temp)} degrees`);
+  $('today-view').setAttribute('aria-label', `${p.name} at ${W.clockLabel(hour)}: ${W.describe(c.code, s.alt < -0.8)}. Drag or use the arrow keys to turn.`);
   document.querySelector('meta[name=theme-color]').content = W.css(paintSky($('today'), s));
   drawCurve(p, wx, now, hour);
   todayView.show(p.scene, s);
@@ -98,7 +98,7 @@ function drawWeek() {
   const s = W.sceneForDay(p, wx, state.day);
   $('weekday').textContent = name(d.date, 'long');
   $('day-text').textContent = `${W.describe(d.code)}, ${deg(d.max)} degrees`;
-  const snowy = wx.days.some((x) => x.snow >= 0.5);
+  const snowy = W.fellAsSnow(wx, d);
   $('total-label').textContent = `${snowy ? 'Snow' : 'Rain'} in ${p.name}`;
   $('total').textContent = snowy ? depth(d.snow, 'cm') : depth(d.precip, 'mm');
   $('week-view').setAttribute('aria-label', `${p.name} on ${name(d.date, 'long')}: ${W.describe(d.code)}. Drag or use the arrow keys to turn.`);
@@ -170,20 +170,28 @@ function drawNotice() {
 // ---------- data ----------
 
 async function load(p) {
-  try {
-    forecasts.set(p.id, await W.fetchForecast(p));
-  } catch (err) {
-    console.warn(`No live forecast for ${p.name}:`, err.message);
+  let live, problem;
+  try { live = await W.fetchForecast(p); } catch (err) { problem = err; }
+  // it may have been removed, or "here" may have moved, while this was on its way
+  if (!state.places.some((x) => x.id === p.id && x.lat === p.lat && x.lon === p.lon)) return;
+  if (live) { forecasts.set(p.id, live); failed.delete(p.id); } else {
+    failed.add(p.id);
+    console.warn(`No live forecast for ${p.name}:`, problem.message);
     // keep a real forecast we already have rather than replacing it with a sample
     if (!forecasts.has(p.id)) forecasts.set(p.id, W.sampleForecast(p));
   }
   draw();
 }
-let loadedAt = 0;
-const loadAll = () => { loadedAt = Date.now(); return Promise.all(state.places.map(load)); };
+let loadedAt = 0, retriedAt = 0;
+const failed = new Set(); // places whose last download didn't work
+const loadAll = () => { loadedAt = retriedAt = Date.now(); return Promise.all(state.places.map(load)); };
 $('notice').lastElementChild.onclick = loadAll;
-setInterval(() => { if (Date.now() - loadedAt > 30 * 60e3) loadAll(); else if (!state.playing) draw(); }, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - loadedAt > 30 * 60e3) loadAll(); });
+function refreshIfStale() {
+  if (Date.now() - loadedAt > 30 * 60e3) return loadAll();
+  if (failed.size && Date.now() - retriedAt > 2 * 60e3) { retriedAt = Date.now(); state.places.filter((p) => failed.has(p.id)).forEach(load); }
+}
+setInterval(() => { refreshIfStale(); if (!state.playing) draw(); }, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfStale(); });
 
 function choose(id) {
   stop();
@@ -196,9 +204,10 @@ function removePlace(id) {
   save(); draw();
 }
 function addPlace(p) {
-  if (!state.places.some((x) => x.id === p.id)) { state.places = [...state.places, p]; load(p); }
+  const known = state.places.find((x) => W.samePlace(x, p));
+  if (!known) { state.places = [...state.places, p]; load(p); }
   $('search').close();
-  choose(p.id);
+  choose((known ?? p).id);
 }
 
 // ---------- controls ----------
@@ -210,7 +219,7 @@ function go(tab) {
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.go);
 
-$('hour').oninput = (e) => { stop(); state.hour = +e.target.value; drawToday(); };
+$('hour').oninput = (e) => { stop(); left = 24; followed = false; state.hour = +e.target.value; drawToday(); };
 $('clock').onclick = () => { stop(); state.hour = null; drawToday(); };
 $('scenery').onclick = () => {
   const names = Object.keys(SCENES), p = place();
@@ -227,14 +236,14 @@ function setPlaying(on) {
   $('play').querySelector('path').setAttribute('d', on ? PAUSE : PLAY);
 }
 const stop = () => state.playing && setPlaying(false);
-let left = 24;
+let left = 24, followed = false;
 $('play').onclick = () => {
   if (state.playing) return stop();
   const wx = forecasts.get(place().id);
   if (!wx) return;
   // a full lap of the clock that ends where it began
   if (state.hour === null || left <= 0) left = 24;
-  state.hour ??= W.localNow(wx).hour;
+  if (state.hour === null) { followed = true; state.hour = W.localNow(wx).hour; }
   setPlaying(true);
   let last = performance.now();
   requestAnimationFrame(function step(t) {
@@ -242,7 +251,7 @@ $('play').onclick = () => {
     const move = Math.min(left, (Math.max(0, t - last) / 1000) * (24 / DAY_SECONDS));
     last = t; left -= move;
     state.hour = (state.hour + move) % 24;
-    if (left <= 0) stop();
+    if (left <= 0) { stop(); if (followed) { state.hour = null; followed = false; } }
     drawToday();
     requestAnimationFrame(step);
   });
@@ -273,13 +282,15 @@ $('search-form').onsubmit = (e) => { e.preventDefault(); clearTimeout(wait); sea
 $('locate').hidden = !navigator.geolocation || self !== top;
 $('locate').onclick = () => {
   note('Finding you…');
+  const mine = ++ticket;
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
+      if (mine !== ticket || !$('search').open) return; // closed, or searching instead
       state.places = state.places.filter((p) => p.id !== 'here');
       forecasts.delete('here');
       addPlace({ id: 'here', name: 'My location', region: '', lat: +coords.latitude.toFixed(2), lon: +coords.longitude.toFixed(2), scene: W.guessScene({ elevation: coords.altitude ?? 100, population: 100000 }) });
     },
-    () => note('Your location isn’t available. Search for your city instead.'),
+    () => mine === ticket && note('Your location isn’t available. Search for your city instead.'),
     { timeout: 10000 },
   );
 };

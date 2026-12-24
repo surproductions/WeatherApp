@@ -119,11 +119,13 @@ struct DioramaView: UIViewRepresentable {
         }
 
         @objc func pan(_ g: UIPanGestureRecognizer) {
-            let dx = g.translation(in: g.view).x
+            let dx = g.translation(in: g.view).x, speed = g.velocity(in: g.view).x
             g.setTranslation(.zero, in: g.view)
             lock.withLock {
                 held = g.state == .began || g.state == .changed
-                if held { spin = dx * 0.009; yaw += spin }
+                yaw += dx * 0.009
+                // keeps turning after a flick, but not after a drag that had come to rest
+                spin = g.state == .ended ? clamp(speed / 60 * 0.009, -0.2, 0.2) : 0
             }
         }
 

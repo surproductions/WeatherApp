@@ -69,4 +69,64 @@ final class WeatherTests: XCTestCase {
             XCTAssertGreaterThan(meshes, 5)
         }
     }
+
+    // MARK: Store
+
+    /// A store with saved data of its own that never touches the network.
+    @MainActor private func store() -> WeatherStore {
+        let defaults = UserDefaults(suiteName: "tests")!
+        defaults.removePersistentDomain(forName: "tests")
+        defaults.set(true, forKey: "demoSample")
+        return WeatherStore(defaults: defaults)
+    }
+
+    @MainActor func testAddingAKnownPlaceAgainOpensIt() {
+        let s = store()
+        s.add(Place(id: "1850147", name: "Tokyo", region: "Japan", lat: 35.6895, lon: 139.69171, scenery: .city))
+        XCTAssertEqual(s.places.count, 4)
+        XCTAssertEqual(s.currentID, "tokyo")
+        s.add(Place(id: "1", name: "Paris", region: "France", lat: 48.85, lon: 2.35, scenery: .city))
+        s.add(Place(id: "2", name: "Paris", region: "Texas", lat: 33.66, lon: -95.56, scenery: .city))
+        XCTAssertEqual(s.places.count, 6)
+        XCTAssertEqual(s.current.region, "Texas")
+    }
+
+    @MainActor func testPlacesAndUnitsAreRemembered() {
+        let s = store()
+        s.fahrenheit = false
+        s.currentID = "marfa"
+        s.setScenery(.coast, for: s.current)
+        s.remove(s.places[0])
+        let again = WeatherStore(defaults: UserDefaults(suiteName: "tests")!)
+        XCTAssertEqual(again.places.map(\.id), ["zermatt", "peggys-cove", "marfa"])
+        XCTAssertEqual(again.current.scenery, .coast)
+        XCTAssertFalse(again.fahrenheit)
+        again.remove(again.current)
+        XCTAssertEqual(again.currentID, "zermatt")
+        again.remove(again.places[0]); again.remove(again.places[0])
+        XCTAssertEqual(again.places.count, 1, "the last place stays")
+    }
+
+    @MainActor func testForecastOfARemovedPlaceIsDropped() async {
+        let s = store()
+        s.add(Place(id: "9", name: "Gone", region: "", lat: 1, lon: 1, scenery: .city))
+        s.remove(s.current)
+        await s.refresh()
+        XCTAssertNil(s.forecasts["9"])
+        XCTAssertEqual(s.forecasts.count, 4)
+    }
+
+    @MainActor func testDayTotals() {
+        let s = store()
+        s.fahrenheit = false
+        func day(_ precip: Double, _ snow: Double) -> Day { Day(date: "2026-12-24", code: 0, max: 1, min: 0, precip: precip, snow: snow) }
+        let f = Forecast(isSample: false, offset: 0, hours: [], days: [day(5, 6.2), day(4, 0), day(0, 0)])
+        XCTAssertEqual(s.total(f.days[0], in: f).amount, "6.2 cm")
+        XCTAssertEqual(s.total(f.days[1], in: f).name, "Rain")
+        XCTAssertEqual(s.total(f.days[2], in: f).name, "Snow")
+        XCTAssertEqual(s.rain(0.4), "0.4 mm")
+        XCTAssertEqual(s.rain(0), "0 mm")
+        XCTAssertEqual(s.rain(12.3), "12 mm")
+        XCTAssertEqual(s.degrees(-3), "−3")
+    }
 }

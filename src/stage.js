@@ -170,13 +170,14 @@ export function createView(canvas, { drag = false, every = 1, phase = 0, zoom = 
   };
   v.remove = () => views.delete(v);
   if (drag) {
-    let px = null;
+    let px = null, moved = 0;
     canvas.addEventListener('pointerdown', (e) => { px = e.clientX; canvas.setPointerCapture(e.pointerId); });
     canvas.addEventListener('pointermove', (e) => {
       if (px === null) return;
-      v.spin = (e.clientX - px) * 0.009; v.yaw += v.spin; px = e.clientX; v.held = true; v.dirty = true;
+      v.spin = (e.clientX - px) * 0.009; v.yaw += v.spin; px = e.clientX; moved = performance.now(); v.held = true; v.dirty = true;
     });
-    const end = () => { px = null; v.held = false; };
+    // a drag that had come to rest shouldn't start turning again when let go
+    const end = () => { if (performance.now() - moved > 80) v.spin = 0; px = null; v.held = false; };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('keydown', (e) => {

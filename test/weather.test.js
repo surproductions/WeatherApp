@@ -55,3 +55,15 @@ test('scene guesses', () => {
   assert.equal(w.guessScene({ population: 5000, elevation: 4 }), 'coast');
   assert.equal(w.guessScene({ population: 5000, elevation: 700, admin1: 'Arizona' }), 'desert');
 });
+
+test('a wet day in a snowy week counts as rain', () => {
+  const days = [{ snow: 6, precip: 5 }, { snow: 0, precip: 4 }, { snow: 0, precip: 0 }], wx = { days };
+  assert.deepEqual(days.map((d) => w.fellAsSnow(wx, d)), [true, false, true]);
+  assert.equal(w.fellAsSnow({ days: [days[2]] }, days[2]), false);
+});
+
+test('a search result for a place already on the list is recognised', () => {
+  const tokyo = w.DEFAULT_PLACES[0];
+  assert.ok(w.samePlace(tokyo, { id: '1850147', name: 'Tokyo', lat: 35.6895, lon: 139.69171 }));
+  assert.ok(!w.samePlace({ id: '1', name: 'Paris', lat: 48.85, lon: 2.35 }, { id: '2', name: 'Paris', lat: 33.66, lon: -95.56 }));
+});

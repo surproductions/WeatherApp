@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PlacesView: View {
+    var isShown: Bool
     var onChoose: () -> Void
     @Environment(WeatherStore.self) private var store
     @State private var adding = false
@@ -34,7 +35,8 @@ struct PlacesView: View {
                 ToolbarItem(placement: .topBarTrailing) { Button("Add a place", systemImage: "plus") { adding = true } }
             }
         }
-        .environment(\.colorScheme, .light)
+        // always a light screen, status bar included, whatever the phone is set to
+        .preferredColorScheme(isShown ? .light : nil)
         .sheet(isPresented: $adding) {
             AddPlaceView { store.add($0); adding = false; onChoose() }
         }
@@ -49,6 +51,10 @@ struct PlaceCard: View {
     private static let size = CGSize(width: 186, height: 168)
 
     var body: some View {
+        TimelineView(.everyMinute) { _ in card }
+    }
+
+    @ViewBuilder private var card: some View {
         let moment = store.forecasts[place.id].map { f in
             let now = f.localNow(), c = f.conditions(day: now.day, hour: now.hour)
             return (state: SceneState(place, f, day: now.day, hour: now.hour), hour: c.value, fact: f.outlook(from: c.index).fact)
@@ -100,21 +106,25 @@ struct AddPlaceView: View {
     @State private var text = ""
     @State private var results: [Place] = []
     @State private var message: String?
-    @State private var locating = false
+    @State private var locating: Task<Void, Never>?
     @State private var finder = LocationFinder()
 
     var body: some View {
         NavigationStack {
             List {
                 Button {
-                    locating = true
-                    Task {
-                        do { onAdd(try await finder.find()) }
-                        catch { message = "Your location isn’t available. Check Location in Settings, or search for your city." }
-                        locating = false
+                    message = nil
+                    locating = Task {
+                        do {
+                            let place = try await finder.find()
+                            try Task.checkCancellation()
+                            onAdd(place)
+                        } catch where Task.isCancelled {
+                        } catch { message = "Your location isn’t available. Check Location in Settings, or search for your city." }
+                        locating = nil
                     }
-                } label: { Label(locating ? "Finding you…" : "Use my location", systemImage: "location.fill") }
-                    .disabled(locating)
+                } label: { Label(locating != nil ? "Finding you…" : "Use my location", systemImage: "location.fill") }
+                    .disabled(locating != nil)
                 if let message { Text(message).foregroundStyle(.secondary) }
                 ForEach(results) { p in
                     Button { onAdd(p) } label: {
@@ -125,6 +135,7 @@ struct AddPlaceView: View {
                 }
             }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search for a city")
+            .onDisappear { locating?.cancel() } // or it would still be added after Cancel
             .navigationTitle("Add a place").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task(id: text) {

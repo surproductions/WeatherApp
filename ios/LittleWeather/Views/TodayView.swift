@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct TodayView: View {
+    /// Whether its tab is selected, and whether it should also be moving.
+    var isShown: Bool
     var isActive: Bool
     @Environment(WeatherStore.self) private var store
 
@@ -40,11 +42,11 @@ struct TodayView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(place.name).font(.system(size: 34, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
                     Text("\(words.fact). \(words.tip)").font(.callout.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-                    SampleNotice()
+                    SampleNotice(place: place)
                 }
                 Spacer(minLength: 12)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text("\(store.degrees(c.temp))°").font(.system(size: 72, weight: .heavy)).tracking(-4).monospacedDigit()
+                    Text("\(store.degrees(c.temp))°").font(.system(size: 72, weight: .heavy)).tracking(-4).monospacedDigit().lineLimit(1).fixedSize()
                         .contentTransition(.numericText(value: c.temp)).animation(.snappy, value: store.degrees(c.temp))
                         .padding(.vertical, -10).accessibilityLabel("\(store.degrees(c.temp)) degrees")
                     sceneryMenu(place)
@@ -86,10 +88,10 @@ struct TodayView: View {
                 Backdrop(scenery: place.scenery, state: state, sky: sky, top: max(0, header - 24),
                          bottom: footer + 12 + g.safeAreaInsets.bottom, isActive: isActive)
             }
-            .accessibilityElement().accessibilityLabel("\(place.name) at \(Clock.time(hour)): \(Sky.describe(c.code))")
+            .accessibilityElement().accessibilityLabel("\(place.name) at \(Clock.time(hour)): \(Sky.describe(c.code, night: state.alt < -0.8))")
         }
         .toolbarColorScheme(sky.bottomInk == .white ? .dark : .light, for: .tabBar)
-        .preferredColorScheme(isActive ? (sky.whiteTop ? .dark : .light) : nil)
+        .preferredColorScheme(isShown ? (sky.whiteTop ? .dark : .light) : nil)
         .sensoryFeedback(.selection, trigger: picked == nil || playing ? 0 : Int(hour))
     }
 
@@ -107,11 +109,15 @@ struct TodayView: View {
     /// One full lap of the clock, ending where it began.
     private func play() async {
         guard let f = store.forecasts[store.current.id] else { playing = false; return }
-        let start = picked ?? f.localNow().hour, began = ContinuousClock.now, length = 16.0
+        let followsClock = picked == nil, start = picked ?? f.localNow().hour, began = ContinuousClock.now, length = 16.0
         while !Task.isCancelled {
             let gone = (ContinuousClock.now - began) / .seconds(1)
             picked = (start + min(1, gone / length) * 24).truncatingRemainder(dividingBy: 24)
-            if gone >= length { playing = false; return }
+            if gone >= length {
+                if followsClock { picked = nil }
+                playing = false
+                return
+            }
             try? await Task.sleep(for: .milliseconds(16))
         }
     }

@@ -7,10 +7,10 @@ enum Sky {
     static func isRain(_ c: Int) -> Bool { (51...67).contains(c) || (80...82).contains(c) || isStorm(c) }
     static func isFog(_ c: Int) -> Bool { c == 45 || c == 48 }
 
-    static func describe(_ c: Int) -> String {
+    static func describe(_ c: Int, night: Bool = false) -> String {
         switch c {
-        case 0: "Sunny"
-        case 1: "Mostly sunny"
+        case 0: night ? "Clear" : "Sunny"
+        case 1: night ? "Mostly clear" : "Mostly sunny"
         case 2: "Some clouds"
         case 3: "Overcast"
         case 45, 48: "Foggy"

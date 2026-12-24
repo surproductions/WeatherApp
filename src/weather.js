@@ -126,9 +126,9 @@ export const isStorm = (c) => c >= 95;
 export const isRain = (c) => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || isStorm(c);
 export const isFog = (c) => c === 45 || c === 48;
 
-export function describe(code) {
-  if (code === 0) return 'Sunny';
-  if (code === 1) return 'Mostly sunny';
+export function describe(code, night = false) {
+  if (code === 0) return night ? 'Clear' : 'Sunny';
+  if (code === 1) return night ? 'Mostly clear' : 'Mostly sunny';
   if (code === 2) return 'Some clouds';
   if (code === 3) return 'Overcast';
   if (isFog(code)) return 'Foggy';
@@ -217,6 +217,11 @@ export function sceneAt(place, wx, day, hour) {
     storm: isStorm(c.code) ? 1 : 0,
   };
 }
+
+/** What fell on a day. A dry day in a snowy week counts as no snow, but a wet one as rain. */
+export const fellAsSnow = (wx, d) => d.snow >= 0.1 || (d.precip < 0.1 && wx.days.some((x) => x.snow >= 0.5));
+
+export const samePlace = (a, b) => a.id === b.id || (a.id !== 'here' && b.id !== 'here' && a.name === b.name && Math.abs(a.lat - b.lat) < 0.2 && Math.abs(a.lon - b.lon) < 0.2);
 
 /** One picture for a whole day: early afternoon light with the day's main weather. */
 export function sceneForDay(place, wx, day) {

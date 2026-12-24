@@ -29,6 +29,11 @@ struct Place: Codable, Identifiable, Hashable, Sendable {
     var lon: Double
     var scenery: Scenery
 
+    func isSameTown(as o: Place) -> Bool {
+        guard id != "here", o.id != "here", name == o.name else { return false }
+        return abs(lat - o.lat) < 0.2 && abs(lon - o.lon) < 0.2
+    }
+
     static let defaults = [
         Place(id: "tokyo", name: "Tokyo", region: "Japan", lat: 35.68, lon: 139.69, scenery: .city),
         Place(id: "zermatt", name: "Zermatt", region: "Switzerland", lat: 46.02, lon: 7.75, scenery: .alpine),
