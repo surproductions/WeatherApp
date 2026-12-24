@@ -42,6 +42,22 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(f.hours[0].depth, 12, accuracy: 0.001)
     }
 
+    func testPlacePicturesAreDrawnOnClearBackground() async throws {
+        for place in Place.defaults {
+            let began = Date.now
+            let image = await Snapshots.shared.picture(place.scenery, SceneState(), size: CGSize(width: 186, height: 168))
+            print("PICTURE", place.name, image.size, image.scale, Date.now.timeIntervalSince(began))
+            let cg = try XCTUnwrap(image.cgImage)
+            var pixels = [UInt8](repeating: 0, count: 100 * 100 * 4)
+            let ctx = try XCTUnwrap(CGContext(data: &pixels, width: 100, height: 100, bitsPerComponent: 8, bytesPerRow: 400, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 100, height: 100))
+            let solid = stride(from: 3, to: pixels.count, by: 4).filter { pixels[$0] > 200 }.count
+            XCTAssertGreaterThan(solid, 1500, "\(place.name) is missing")
+            XCTAssertLessThan(solid, 9000, "\(place.name) has an opaque background")
+        }
+    }
+
     func testEverySceneLoadsAndDressesForTheWeek() {
         for place in Place.defaults {
             let world = Diorama(place.scenery), f = Forecast.sample(for: place)

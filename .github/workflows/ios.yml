@@ -31,19 +31,20 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | grep -vE '^\s+(cd|export|builtin-|/Applications)' | tail -150
+          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO test 2>&1 | grep -vE '^\s+(cd|export|builtin-|/Applications)' | grep -vE '^\s*$' | tail -150 | tee test.log; grep -E 'PICTURE|error:|Test Case.*(passed|failed)' test.log > summary.txt || true
       - name: Screenshots
         run: |
           APP=com.surproductions.littleweather
           xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/LittleWeather.app
-          mkdir shots
-          shot() { name=$1; shift; xcrun simctl launch --terminate-running-process "$ID" $APP -demoSample YES "$@"; sleep 14; xcrun simctl io "$ID" screenshot --type=png "shots/$name.png"; sips -Z 1100 "shots/$name.png" >/dev/null; }
-          shot 1-city-day -demoHour 15.5
-          shot 2-city-night -demoHour 21
-          shot 3-coast-dusk -demoPlace peggys-cove -demoHour 17.5
-          shot 4-week-snow -demoPlace zermatt -demoTab week -demoDay 2
-          shot 5-desert -demoPlace marfa -demoHour 13
-          shot 6-places -demoTab places
+          mkdir shots; cp summary.txt shots/
+          shot() { name=$1; shift; xcrun simctl launch --terminate-running-process "$ID" $APP "$@"; sleep 25; xcrun simctl io "$ID" screenshot --type=png "shots/$name.png"; sips -Z 1100 "shots/$name.png" >/dev/null; }
+          shot 1-city-day -demoSample YES -demoHour 15.5
+          shot 2-city-night -demoSample YES -demoHour 21
+          shot 3-coast-dusk -demoSample YES -demoPlace peggys-cove -demoHour 17.5
+          shot 4-week-snow -demoSample YES -demoPlace zermatt -demoTab week -demoDay 2
+          shot 5-desert -demoSample YES -demoPlace marfa -demoHour 13
+          shot 6-places -demoSample YES -demoTab places
+          shot 7-live -demoSample NO -demoTab places
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: shots, if-no-files-found: ignore }
@@ -75,4 +76,4 @@ jobs:
           gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --target "$GITHUB_SHA" \
             --title "Little Weather for iPhone (unsigned)" \
             --notes "Unsigned build for iOS 18 or later. Sign it with your own Apple ID before installing, for example with Sideloadly or AltStore."
-          gh release upload ios-latest LittleWeather.ipa shots/*.png --clobber
+          gh release upload ios-latest LittleWeather.ipa shots/*.png shots/summary.txt --clobber

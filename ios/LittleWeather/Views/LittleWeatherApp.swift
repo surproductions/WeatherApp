@@ -48,7 +48,7 @@ struct SampleNotice: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "wifi.exclamationmark")
-                    Text(trying ? "Trying again…" : "Sample forecast. Tap to retry")
+                    Text(trying ? "Trying again…" : "Sample forecast · Retry").lineLimit(1).fixedSize()
                 }
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 12).padding(.vertical, 7)
