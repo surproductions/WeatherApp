@@ -12,6 +12,7 @@ struct TodayView: View {
     @State private var playing = false
     @State private var header = 0.0
     @State private var footer = 0.0
+    @State private var width = 0.0
 
     var body: some View {
         let place = store.current
@@ -31,6 +32,8 @@ struct TodayView: View {
         let now = f.localNow(), hour = picked ?? now.hour
         let (index, c) = f.conditions(day: now.day, hour: hour)
         let state = SceneState(place, f, day: now.day, hour: hour), sky = SkyColours(state), words = f.outlook(from: index)
+        // at most half the width, so that −129° leaves room for the name on a small phone
+        let degrees = "\(store.degrees(c.temp))°", large = largestSize(72, tracking: -4, for: [degrees], within: width / 2, atLeast: 0.5)
 
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
@@ -41,8 +44,8 @@ struct TodayView: View {
                     }
                     Spacer(minLength: 12)
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text("\(store.degrees(c.temp))°").font(.system(size: 72, weight: .heavy)).tracking(-4).monospacedDigit().lineLimit(1).fixedSize()
-                            .contentTransition(.numericText(value: c.temp)).animation(.snappy, value: store.degrees(c.temp))
+                        Text(degrees).font(.system(size: large, weight: .heavy)).tracking(-large / 18).monospacedDigit().lineLimit(1).fixedSize()
+                            .contentTransition(.numericText(value: c.temp)).animation(.snappy, value: degrees)
                             .padding(.vertical, -10).accessibilityLabel("\(store.degrees(c.temp)) degrees")
                         sceneryMenu(place)
                     }
@@ -53,6 +56,7 @@ struct TodayView: View {
             }
             .foregroundStyle(sky.topInk)
             .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { header = $0 }
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { width = $0 }
 
             Spacer(minLength: 0).allowsHitTesting(false)
 
@@ -125,15 +129,22 @@ struct TodayView: View {
     }
 }
 
-/// A name in large type. SwiftUI would sooner break a long word than shrink it, so this picks a size at which every word fits.
+/// The size at which the widest of some words just fits. SwiftUI would sooner break a word than shrink it.
+@MainActor private func largestSize(_ full: Double, tracking: Double, for words: [String], within room: Double, atLeast least: Double) -> Double {
+    guard room > 0 else { return full }
+    let style: [NSAttributedString.Key: Any] = [.font: UIFont.monospacedDigitSystemFont(ofSize: full, weight: .heavy), .kern: tracking]
+    let widths = words.map { Double(($0 as NSString).size(withAttributes: style).width) }
+    return full * clamp(room / max(1, widths.max() ?? 1), least, 1)
+}
+
+/// A name in large type, at a size at which every word fits.
 struct PlaceName: View {
     var name: String
     @State private var room = 0.0
 
     var body: some View {
-        let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 34, weight: .heavy), .kern: -1]
-        let widths = name.split(separator: " ").map { Double((String($0) as NSString).size(withAttributes: style).width) }
-        let size = room > 0 ? 34 * clamp(room / (widths.max() ?? 1), 0.6, 1) : 34
+        let words = name.split(separator: " ").map(String.init)
+        let size = largestSize(34, tracking: -1, for: words, within: room, atLeast: 0.5)
         Text(name).font(.system(size: size, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
