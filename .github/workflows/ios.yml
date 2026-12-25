@@ -1,6 +1,6 @@
 name: iOS app
 
-# Tests the native app, uses it on two simulated phones, and attaches an unsigned .ipa to the "ios-latest" pre-release.
+# Tests the native app, uses it on six simulated phones, and attaches an unsigned .ipa to the "ios-latest" pre-release.
 on:
   push:
     branches: [claude/elegant-einstein-jb9iu6]
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ios
@@ -16,8 +16,27 @@ concurrency:
 
 env:
   PROJECT: ios/LittleWeather.xcodeproj
+  GH_TOKEN: ${{ github.token }}
 
 jobs:
+  # The release version, built the way the .ipa is but for simulators, so that what gets used below is what gets installed.
+  app:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          set -o pipefail
+          for kind in plain phone; do
+            # "phone" draws as smoothly as a real iPhone does, which most simulators can't keep up with
+            [ $kind = phone ] && FLAGS='SWIFT_ACTIVE_COMPILATION_CONDITIONS=LIKE_A_PHONE' || FLAGS='SWIFT_ACTIVE_COMPILATION_CONDITIONS='
+            xcodebuild -project "$PROJECT" -scheme LittleWeather -configuration Release -destination 'generic/platform=iOS Simulator' -derivedDataPath build-$kind ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- "$FLAGS" build 2>&1 | grep -E "error|warning: |BUILD"
+            tar -C build-$kind/Build/Products/Release-iphonesimulator -czf $kind.tgz LittleWeather.app
+          done
+      - uses: actions/upload-artifact@v6
+        with: { name: apps, path: '*.tgz', retention-days: 3 }
+
   test:
     runs-on: macos-26-intel
     timeout-minutes: 60
@@ -31,14 +50,129 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build -only-testing:LittleWeatherTests CODE_SIGNING_ALLOWED=NO test 2>&1 | grep -vE '^\s+(cd|export|builtin-|/Applications)' | grep -vE '^\s*$' | tail -150 | tee test.log; grep -E 'PICTURE|error:|Test Case.*(passed|failed)' test.log > summary.txt || true
+          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build -resultBundlePath use.xcresult -only-testing:LittleWeatherTests CODE_SIGNING_ALLOWED=NO test 2>&1 | grep -E "error|PICTURE|Test Case.*(passed|failed)|TEST (SUCC|FAIL)|crashed"
+      - name: Pictures
+        if: always()
+        run: bash ios/pictures.sh unit
+
+  # The same tests with Apple's checks for threads that get in each other's way, and for memory used after or beyond its end.
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: threads, flag: -enableThreadSanitizer }
+          - { name: memory, flag: -enableAddressSanitizer }
+    name: checks (${{ matrix.name }})
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      # the prefix hands them to the app being tested
+      TEST_RUNNER_CHECKED: 1
+      TEST_RUNNER_TSAN_OPTIONS: log_path=/tmp/found
+      TEST_RUNNER_ASAN_OPTIONS: log_path=/tmp/found
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+ Pro$"))] | last | .udid')
+          echo "DD=-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build ${{ matrix.flag }} YES" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$ID" -b
+          DD="-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build ${{ matrix.flag }} YES"
+          xcodebuild $DD -only-testing:LittleWeatherTests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error|TEST BUILD"
+      - name: Prove that a mistake is noticed
+        run: |
+          TEST_RUNNER_MISTAKE=${{ matrix.name }} xcodebuild $DD -only-testing:LittleWeatherTests/WeatherTests/testDeliberateMistake test-without-building > proof.log 2>&1 || true
+          cat /tmp/found.* >> proof.log 2>/dev/null || true
+          grep -m1 -E "(Thread|Address)Sanitizer: " proof.log || { tail -40 proof.log; exit 1; }
+          rm -f /tmp/found.*
+      - name: Test
+        run: |
+          FAILED=; xcodebuild $DD -only-testing:LittleWeatherTests test-without-building > full.log 2>&1 || FAILED=1
+          grep -E "error|PICTURE|Test Case.*(passed|failed)|TEST EXECUTE|crashed" full.log || true
+          cat /tmp/found.* >> full.log 2>/dev/null || true
+          if grep -q -E "(Thread|Address)Sanitizer: " full.log; then FAILED=1; grep -E -A 24 "(Thread|Address)Sanitizer: " full.log | head -400; fi
+          [ -z "$FAILED" ]
+
+  # Uses the app: taps, drags, searches, dark mode, large text, no connection, odd weather, random taps.
+  use:
+    needs: app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: large, device: iPhone 17 Pro, ios: '26', runner: macos-26, app: plain }
+          # with bold text, more contrast, less motion and less see-through
+          - { name: small, device: iPhone SE (3rd generation), ios: '26', runner: macos-26, app: plain, settings: true }
+          - { name: smooth, device: iPhone Air, ios: '26', runner: macos-26, app: phone }
+          - { name: oldest, device: iPhone 16, ios: '18.6', runner: macos-15, xcode: '26.3', app: plain }
+          - { name: newest, device: iPhone 18 Pro Max, ios: '27', runner: xcode-27, xcode: '27.3', app: plain }
+          - { name: folding, device: iPhone Duo, ios: '27', runner: xcode-27, xcode: '27.3', app: plain, warm: 150 }
+    name: use (${{ matrix.name }}, ${{ matrix.device }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with: { name: apps }
+      - name: Start a simulator
+        run: |
+          [ -n "${{ matrix.xcode }}" ] && sudo xcode-select -s "/Applications/Xcode_${{ matrix.xcode }}.app"
+          xcodebuild -version
+          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r --arg d "${{ matrix.device }}" --arg v "${{ matrix.ios }}" '[.runtimes[] | select(.platform == "iOS" and (.version | startswith($v)) and any(.supportedDeviceTypes[]; .name == $d))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          echo "$RUNTIME"
+          ID=$(xcrun simctl create "Test phone" "${{ matrix.device }}" "$RUNTIME")
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$ID" -b
+          if [ -n "${{ matrix.settings }}" ]; then
+            xcrun simctl ui "$ID" increase_contrast enabled
+            for key in ReduceMotionEnabled EnhancedTextLegibilityEnabled ButtonShapesEnabled EnhancedBackgroundContrastEnabled; do
+              xcrun simctl spawn "$ID" defaults write com.apple.Accessibility $key -bool true
+            done
+            xcrun simctl shutdown "$ID"
+            xcrun simctl bootstatus "$ID" -b
+          fi
+          xcrun simctl location "$ID" set 37.7749,-122.4194
+          mkdir ready && tar -C ready -xzf ${{ matrix.app }}.tgz
+          # the first start of anything is slow
+          xcrun simctl install "$ID" ready/LittleWeather.app
+          xcrun simctl launch "$ID" com.surproductions.littleweather -demoSample YES
+          sleep ${{ matrix.warm || 20 }}
+      - name: Let the tests cut the connection
+        run: |
+          echo on | tee /tmp/network > /tmp/network-is
+          chmod 666 /tmp/network /tmp/network-is
+          cat > /tmp/network.sh <<'S'
+          while sleep 0.5; do
+            want=$(cat /tmp/network); [ "$want" = "$(cat /tmp/network-is)" ] && continue
+            if [ "$want" = off ]; then for ip in 127.0.0.1 ::1; do echo "$ip api.open-meteo.com geocoding-api.open-meteo.com" | sudo tee -a /etc/hosts >/dev/null; done
+            else sudo sed -i '' '/open-meteo/d' /etc/hosts; fi
+            sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder; sleep 1
+            echo "$want" > /tmp/network-is
+          done
+          S
+          nohup bash /tmp/network.sh >/dev/null 2>&1 &
+      - name: Use the app
+        run: |
+          set -o pipefail
+          DD="-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build"
+          xcodebuild $DD -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error|TEST BUILD"
+          # swap in the release version
+          rm -rf build/Build/Products/Debug-iphonesimulator/LittleWeather.app
+          cp -R ready/LittleWeather.app build/Build/Products/Debug-iphonesimulator/
+          xcodebuild $DD -resultBundlePath use.xcresult -only-testing:LittleWeatherUITests test-without-building 2>&1 | grep -E "error|AUDIT|PLAYED|FOLD|SETTINGS|measured|Test Case.*(passed|failed|skipped)|TEST (EXECUTE )?(SUCC|FAIL)|crashed"
+      - name: Crashes
+        if: failure()
+        run: for f in ~/Library/Logs/DiagnosticReports/LittleWeather*; do [ -e "$f" ] && { echo "== $f"; head -c 6000 "$f"; }; done; true
+      - name: Pictures
+        if: always()
+        run: bash ios/pictures.sh ${{ matrix.name }}
 
   ipa:
-    needs: [test, use]
+    needs: [test, checks, use]
     runs-on: macos-26-intel
     timeout-minutes: 60
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v5
       - name: Build without signing
@@ -52,48 +186,8 @@ jobs:
           zip -qry LittleWeather.ipa Payload
           ls -l LittleWeather.ipa
       - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           gh release view ios-latest >/dev/null 2>&1 || gh release create ios-latest --prerelease --target "$GITHUB_SHA" \
             --title "Little Weather for iPhone (unsigned)" \
             --notes "Unsigned build for iOS 18 or later. Sign it with your own Apple ID before installing, for example with Sideloadly or AltStore."
           gh release upload ios-latest LittleWeather.ipa --clobber
-
-  # Uses the app on a large and a small phone: taps, drags, searches, dark mode, large text.
-  use:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: large, device: iPhone 17 Pro }
-          - { name: small, device: iPhone SE (3rd generation) }
-    runs-on: macos-26
-    timeout-minutes: 45
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - name: Start a simulator
-        run: |
-          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS")] | last | .identifier')
-          ID=$(xcrun simctl create "Test phone" "${{ matrix.device }}" "$RUNTIME")
-          echo "ID=$ID" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$ID" -b
-          xcrun simctl location "$ID" set 37.7749,-122.4194
-      - name: Use the app
-        run: |
-          set -o pipefail
-          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build -resultBundlePath use.xcresult -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- test 2>&1 | grep -E "error|AUDIT|PLAYED|Test Case.*(passed|failed)|TEST (SUCC|FAIL)|crashed"
-      - name: Pictures
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          xcrun xcresulttool export attachments --path use.xcresult --output-path out
-          mkdir shots
-          jq -r '.[].attachments[] | [.exportedFileName, .suggestedHumanReadableName] | @tsv' out/manifest.json | while IFS=$'\t' read -r file name; do
-            case "$file" in *.png) sips -Z 1100 "out/$file" --out "shots/${{ matrix.name }}-${name%%_*}.png" >/dev/null ;; esac
-          done
-          ls shots
-          gh release upload ios-latest shots/*.png --clobber

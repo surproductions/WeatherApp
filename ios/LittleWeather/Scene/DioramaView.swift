@@ -17,7 +17,7 @@ struct DioramaView: UIViewRepresentable {
         let v = StageView()
         v.backgroundColor = .clear
         v.isOpaque = false
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) && !LIKE_A_PHONE
         // simulators without a graphics chip can't keep up, and starve the rest of the app
         v.antialiasingMode = .none
         v.preferredFramesPerSecond = 5

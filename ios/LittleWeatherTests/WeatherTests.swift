@@ -1,4 +1,5 @@
 import SceneKit
+import SwiftUI
 import XCTest
 @testable import LittleWeather
 
@@ -142,6 +143,85 @@ final class WeatherTests: XCTestCase {
             var meshes = 0
             world.scene.rootNode.enumerateHierarchy { n, _ in if n.geometry != nil { meshes += 1 } }
             XCTAssertGreaterThan(meshes, 5)
+        }
+    }
+
+    // MARK: Screens
+
+    /// Puts the whole app in a window of any size.
+    @MainActor private func window(_ size: CGSize, _ store: WeatherStore, tab: String = "today", moving: Bool) throws -> UIWindow {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        UserDefaults.standard.set(tab, forKey: "demoTab")
+        defer { UserDefaults.standard.removeObject(forKey: "demoTab") }
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = UIHostingController(rootView: RootView().environment(store).environment(\.scenePhase, moving ? .active : .inactive))
+        window.makeKeyAndVisible()
+        return window
+    }
+
+    /// 320 points is an iPhone SE or mini with larger text turned on in Display Zoom. The pictures are for checking by eye.
+    @MainActor func testNarrowestScreen() async throws {
+        let defaults = UserDefaults(suiteName: "tests")!
+        struct Saved: Encodable { var places: [Place]; var current: String; var fahrenheit: Bool }
+        for (name, scenery, celsius) in [("Longyearbyen", Scenery.alpine, -89.2), ("San Cristóbal de las Casas", .coast, 56.7), ("Tokyo", .city, 9)] {
+            defaults.removePersistentDomain(forName: "tests")
+            let place = Place(id: "x", name: name, region: "", lat: 40, lon: 0, scenery: scenery)
+            var f = Forecast.sample(for: place)
+            f.isSample = false
+            for i in f.hours.indices { f.hours[i].temp = celsius; f.hours[i].feels = celsius - 9; f.hours[i].wind = 140 }
+            for i in f.days.indices { f.days[i].max = celsius + 1; f.days[i].min = celsius - 9 }
+            defaults.set(try JSONEncoder().encode(Saved(places: [place], current: "x", fahrenheit: true)), forKey: "saved")
+            defaults.set(try JSONEncoder().encode(["x": f]), forKey: "forecasts")
+            for tab in ["today", "week", "places"] {
+                let w = try window(CGSize(width: 320, height: 568), WeatherStore(defaults: defaults), tab: tab, moving: false)
+                try await Task.sleep(for: .seconds(2))
+                let image = UIGraphicsImageRenderer(bounds: w.bounds).image { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+                let a = XCTAttachment(image: image)
+                a.name = "narrow-\(scenery.rawValue)-\(tab)"
+                a.lifetime = .keepAlways
+                add(a)
+                w.isHidden = true
+            }
+        }
+    }
+
+    /// Goes round the places again and again. A world that was shown before must not stay behind in memory.
+    @MainActor func testWorldsDoNotPileUpInMemory() async throws {
+        func megabytes() -> Double {
+            var info = task_vm_info_data_t(), count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+            let ok = withUnsafeMutablePointer(to: &info) { p in
+                p.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+            }
+            return ok == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+        }
+        let s = store()
+        await s.refresh()
+        let w = try window(CGSize(width: 390, height: 844), s, moving: true)
+        var marks: [Double] = []
+        for _ in 0..<7 {
+            for place in s.places { s.currentID = place.id; try await Task.sleep(for: .milliseconds(900)) }
+            marks.append(megabytes().rounded())
+        }
+        print("PICTURE memory after each round, MB:", marks)
+        w.isHidden = true
+        // Apple's memory checks hold on to everything for a while, on purpose
+        if ProcessInfo.processInfo.environment["CHECKED"] == nil { XCTAssertLessThan(marks[6] - marks[2], 60, "it keeps growing: \(marks)") }
+    }
+
+    /// Makes a mistake on purpose, to prove that the checks in the workflow notice one. Skipped anywhere else.
+    func testDeliberateMistake() throws {
+        switch ProcessInfo.processInfo.environment["MISTAKE"] {
+        case "threads":
+            final class Shared: @unchecked Sendable { var n = 0 }
+            let shared = Shared()
+            DispatchQueue.concurrentPerform(iterations: 8) { _ in for _ in 0..<1000 { shared.n += 1 } }
+            print("counted to", shared.n)
+        case "memory":
+            let bytes = UnsafeMutablePointer<UInt8>.allocate(capacity: 16)
+            defer { bytes.deallocate() }
+            print("one too far:", bytes[Int("16")!])
+        default: throw XCTSkip("only for the workflow")
         }
     }
 

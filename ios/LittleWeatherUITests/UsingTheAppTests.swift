@@ -1,45 +1,8 @@
 import XCTest
 
-/// Uses the app the way a person would. Pictures are attached for checking by eye.
+/// Uses the app the way a person would.
 @MainActor
-final class UsingTheAppTests: XCTestCase {
-    private let app = XCUIApplication()
-
-    override func setUp() async throws {
-        continueAfterFailure = true
-        XCUIDevice.shared.appearance = .light
-    }
-
-    /// Starts the app. `fresh` hides anything saved by an earlier test.
-    private func open(_ extra: [String] = [], sample: Bool = true, fresh: Bool = true) {
-        app.terminate()
-        app.launchArguments = ["-demoSample", sample ? "YES" : "NO", "-AppleLocale", "en_US"] + (fresh ? ["-saved", "none", "-forecasts", "none"] : []) + extra
-        app.launch()
-    }
-
-    private func picture(_ name: String) {
-        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        a.name = name
-        a.lifetime = .keepAlways
-        add(a)
-    }
-
-    private func see(_ text: String, _ seconds: Double = 15, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: seconds), "“\(text)” isn't on screen", file: file, line: line)
-    }
-    /// Nothing may stick out at the sides.
-    private func staysOnScreen(_ what: String) {
-        let width = app.windows.firstMatch.frame.width
-        for text in app.staticTexts.allElementsBoundByIndex + app.buttons.allElementsBoundByIndex where text.exists && !text.frame.isEmpty {
-            XCTAssertTrue(text.frame.minX >= -1 && text.frame.maxX <= width + 1, "\(what): “\(text.label)” sticks out, \(text.frame)")
-        }
-    }
-    private func tab(_ name: String) { app.tabBars.buttons[name].tap() }
-    private func card(_ place: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", place)).firstMatch }
-    /// The button that shows the time, such as "3:30 PM".
-    private var clock: XCUIElement { app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\d+:\\d\\d [AP]M.*")).firstMatch }
-    private var curve: XCUIElement { app.descendants(matching: .any)["Time of day"].firstMatch }
-
+final class UsingTheAppTests: AppTest {
     func testLookingRoundTheWeekAndThePlaces() {
         open()
         see("Tokyo")
@@ -177,6 +140,7 @@ final class UsingTheAppTests: XCTestCase {
     }
 
     func testUsingMyLocation() {
+        app.resetAuthorizationStatus(for: .location)
         open(sample: false)
         see("Tokyo", 30)
         tab("Places")
