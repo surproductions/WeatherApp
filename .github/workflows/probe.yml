@@ -14,7 +14,7 @@ jobs:
       - run: |
           set -o pipefail
           sudo xcode-select -s /Applications/Xcode_27.3.app
-          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("27")))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("27")) and any(.supportedDeviceTypes[]; .name == "iPhone Duo"))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
           ID=$(xcrun simctl create "Test phone" "iPhone Duo" "$RUNTIME"); xcrun simctl bootstatus "$ID" -b
           mkdir ready && tar -C ready -xzf plain.tgz
           xcrun simctl install "$ID" ready/LittleWeather.app
