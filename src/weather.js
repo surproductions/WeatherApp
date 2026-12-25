@@ -13,10 +13,18 @@ export const DEFAULT_PLACES = [
 
 // ---------- fetching ----------
 
-async function getJSON(url) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error(`Forecast service answered ${res.status}`);
-  return res.json();
+async function getJSON(url, again = true) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw Object.assign(new Error(`The service answered ${res.status}`), { status: res.status });
+    return await res.json();
+  } catch (err) {
+    // phones often drop the first request after a pause, so a quick failure gets a second try
+    const hiccup = err.status ? err.status >= 500 : err instanceof TypeError && globalThis.navigator?.onLine !== false;
+    if (!again || !hiccup) throw err;
+    await new Promise((done) => setTimeout(done, 700));
+    return getJSON(url, false);
+  }
 }
 
 export async function fetchForecast({ lat, lon }) {
@@ -30,8 +38,10 @@ export async function fetchForecast({ lat, lon }) {
 
 export function parseForecast(j) {
   const h = j.hourly, d = j.daily;
+  if (!h.time.length || !d.time.length) throw new Error('The service sent an empty forecast');
   return {
     sample: false,
+    loaded: Date.now(),
     offset: j.utc_offset_seconds / 3600,
     hours: h.time.map((time, i) => ({
       time,
@@ -56,17 +66,47 @@ export function parseForecast(j) {
   };
 }
 
+/** The part of a forecast that isn't over, so that its first day is always today. Null once nothing is left. */
+export function fromToday(wx, now = Date.now()) {
+  const today = new Date(now + wx.offset * 3600e3).toISOString().slice(0, 10), over = wx.days.findIndex((d) => d.date >= today);
+  if (over < 0 || over * 24 >= wx.hours.length) return null;
+  return over ? { ...wx, days: wx.days.slice(over), hours: wx.hours.slice(over * 24) } : wx;
+}
+
+/** How long ago a forecast was downloaded, in words. Null while it is less than an hour. */
+export function ageOf(wx, now = Date.now()) {
+  const hours = Math.floor((now - wx.loaded) / 3600e3);
+  return hours < 1 ? null : hours === 1 ? 'an hour ago' : hours < 48 ? `${hours} hours ago` : `${Math.floor(hours / 24)} days ago`;
+}
+
+/**
+ * What to look up, in order, until something is found. The directory is picky: it knows "Peggys Cove", "Paris, Texas"
+ * and "Washington", but not "Peggy's Cove", "Paris Texas" or "Washington DC".
+ */
+export function spellings(text) {
+  const plain = text.replace(/['’‘`]/g, ''), words = plain.split(' ').filter(Boolean), last = words.pop();
+  const all = plain === text ? [text] : [text, plain];
+  if (!words.length) return all;
+  // "San Francisco CA" comes first with its comma, since without one it finds villages in Mexico
+  if (!plain.includes(',')) all.splice(last.length === 2 ? 0 : all.length, 0, `${words.join(' ')}, ${last}`);
+  return [...all, words.join(' ').replace(/[,.]+$/, '')];
+}
+
 export async function searchPlaces(text) {
-  const q = new URLSearchParams({ name: text, count: 6, language: 'en' });
-  const { results = [] } = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?${q}`);
-  return results.map((r) => ({
-    id: String(r.id),
-    name: r.name,
-    region: [r.admin1, r.country].filter((x) => x && x !== r.name).join(', '),
-    lat: r.latitude,
-    lon: r.longitude,
-    scene: guessScene(r),
-  }));
+  const language = (globalThis.navigator?.language ?? 'en').split('-')[0]; // names are matched, and returned, in this language
+  for (const name of spellings(text)) {
+    const q = new URLSearchParams({ name, count: 6, language });
+    const { results = [] } = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?${q}`);
+    if (results.length) return results.map((r) => ({
+      id: String(r.id),
+      name: r.name,
+      region: [r.admin1, r.country].filter((x) => x && x !== r.name).join(', '),
+      lat: r.latitude,
+      lon: r.longitude,
+      scene: guessScene(r),
+    }));
+  }
+  return [];
 }
 
 const DRY = new Set(['SA', 'AE', 'QA', 'KW', 'OM', 'YE', 'EG', 'LY', 'DZ', 'NE', 'TD', 'ML', 'MR', 'SD', 'NA', 'BW', 'JO', 'IQ', 'TM']);
@@ -76,8 +116,10 @@ const DRY_STATES = new Set(['Arizona', 'Nevada', 'New Mexico', 'Utah', 'Northern
 export function guessScene({ population = 0, elevation = 0, country_code, admin1 }) {
   if (population >= 400000) return 'city';
   if (DRY.has(country_code) || DRY_STATES.has(admin1)) return 'desert';
-  if (elevation > 0 && elevation <= 25) return 'coast';
-  return elevation >= 400 || population < 60000 ? 'alpine' : 'city';
+  // a few deep basins are hot and dry; otherwise low places, including those listed at 0 or -9999, are by the sea
+  if (elevation < -40 && elevation > -1000) return 'desert';
+  if (elevation <= 25) return 'coast';
+  return elevation >= 400 || population < 10000 ? 'alpine' : 'city';
 }
 
 // ---------- sample forecasts (used only when the service can't be reached) ----------
@@ -152,6 +194,9 @@ export function clockLabel(h) {
 
 const kindOf = (x) => (isSnow(x.code) ? 'Snow' : isStorm(x.code) ? 'Storms' : isRain(x.code) ? 'Rain' : null);
 
+/** What is falling, or else how likely that is. Showing both could read "Snow" and "2% chance of snow" at once. */
+export const wetness = (c) => (kindOf(c) ? describe(c.code) : `${Math.round(c.prob)}% chance of ${c.temp < 1 ? 'snow' : 'rain'}`);
+
 /** What the next 18 hours hold: a short fact, plus a bit of advice. */
 export function outlook(hours, i) {
   const ahead = hours.slice(i, i + 18);
@@ -166,6 +211,12 @@ export function outlook(hours, i) {
     return { fact: end < 0 ? `${kind} all day` : `${kind} until ${hourLabel(+ahead[end].time.slice(11, 13))}`, tip: tips[kind] };
   }
   if (windy >= 60) return { fact: 'Gale coming', tip: 'Hold on to your hat.' };
+  // the service works out the chance of rain separately, and it can be high while no hour is wet
+  const maybe = ahead.findIndex((x) => x.prob >= 50);
+  if (maybe >= 0) {
+    const kind = ahead[maybe].temp < 1 ? 'Snow' : 'Rain';
+    return { fact: `${kind} possible${maybe ? ` from ${hourLabel(+ahead[maybe].time.slice(11, 13))}` : ''}`, tip: tips[kind] };
+  }
   if (windy >= 40) return { fact: 'Strong wind', tip: 'Zip up your jacket.' };
   if (ahead.some((x) => isFog(x.code))) return { fact: 'Fog about', tip: 'Take it slow.' };
   const cloud = ahead.reduce((a, x) => a + x.cloud, 0) / ahead.length;
@@ -205,11 +256,13 @@ export function conditions(wx, day, hour) {
 
 export function sceneAt(place, wx, day, hour) {
   const c = conditions(wx, day, hour);
-  const snowing = c.snow > 0.02 || isSnow(c.code);
+  // the code decides, as it does for the words; the amounts are already on their way to the next hour's
+  const snowing = isSnow(c.code), raining = isRain(c.code);
   return {
     ...sun(place, wx.offset, wx.days[day].date, hour),
-    cloud: c.cloud,
-    rain: !snowing && (isRain(c.code) || c.precip > 0.1) ? clamp(0.25 + Math.sqrt(c.precip / 5)) : 0,
+    // nothing falls out of a blue sky, even where the forecast says so
+    cloud: snowing || raining ? Math.max(c.cloud, 0.6) : c.cloud,
+    rain: raining ? clamp(0.25 + Math.sqrt(c.precip / 5)) : 0,
     snow: snowing ? clamp(0.3 + c.snow / 2) : 0,
     cover: clamp(c.depth / 6),
     wind: clamp(c.wind / 60),
@@ -218,10 +271,12 @@ export function sceneAt(place, wx, day, hour) {
   };
 }
 
-/** What fell on a day. A dry day in a snowy week counts as no snow, but a wet one as rain. */
-export const fellAsSnow = (wx, d) => d.snow >= 0.1 || (d.precip < 0.1 && wx.days.some((x) => x.snow >= 0.5));
+/** Whether a day's total is given as snow, in line with how the day is described. A dry day in a snowy week counts as no snow. */
+export const fellAsSnow = (wx, d) => isSnow(d.code) || (!isRain(d.code) && (d.snow >= 0.1 || (d.precip < 0.1 && wx.days.some((x) => x.snow >= 0.5))));
 
-export const samePlace = (a, b) => a.id === b.id || (a.id !== 'here' && b.id !== 'here' && a.name === b.name && Math.abs(a.lat - b.lat) < 0.2 && Math.abs(a.lon - b.lon) < 0.2);
+// only the letters count, since the place directory writes "Peggys Cove"
+const plainName = (p) => p.name.normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase();
+export const samePlace = (a, b) => a.id === b.id || (a.id !== 'here' && b.id !== 'here' && plainName(a) === plainName(b) && Math.abs(a.lat - b.lat) < 0.2 && Math.abs(a.lon - b.lon) < 0.2);
 
 /** One picture for a whole day: early afternoon light with the day's main weather. */
 export function sceneForDay(place, wx, day) {

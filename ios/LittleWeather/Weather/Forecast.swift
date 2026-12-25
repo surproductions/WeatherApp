@@ -29,10 +29,10 @@ struct Place: Codable, Identifiable, Hashable, Sendable {
     var lon: Double
     var scenery: Scenery
 
-    func isSameTown(as o: Place) -> Bool {
-        guard id != "here", o.id != "here", name == o.name else { return false }
-        return abs(lat - o.lat) < 0.2 && abs(lon - o.lon) < 0.2
-    }
+    func isSameTown(as o: Place) -> Bool { id != "here" && o.id != "here" && plainName == o.plainName && isNear(o) }
+    func isNear(_ o: Place) -> Bool { abs(lat - o.lat) < 0.2 && abs(lon - o.lon) < 0.2 }
+    /// Only the letters, since the place directory writes "Peggys Cove".
+    private var plainName: String { name.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).filter(\.isLetter) }
 
     static let defaults = [
         Place(id: "tokyo", name: "Tokyo", region: "Japan", lat: 35.68, lon: 139.69, scenery: .city),
@@ -63,6 +63,24 @@ struct Forecast: Codable, Sendable {
     var offset: Double
     var hours: [Hour]
     var days: [Day]
+    /// When it was downloaded.
+    var loaded = Date.now
+
+    /// How many of its days are over.
+    func daysOver(_ now: Date = .now) -> Int {
+        let today = Clock.dayString(now.addingTimeInterval(offset * 3600))
+        return days.prefix { $0.date < today }.count
+    }
+
+    /// The part that isn't over, so that the first day is always today. Nil once nothing is left.
+    func fromToday(_ now: Date = .now) -> Forecast? {
+        let over = daysOver(now)
+        guard over < days.count, over * 24 < hours.count else { return nil }
+        var f = self
+        f.days.removeFirst(over)
+        f.hours.removeFirst(over * 24)
+        return f
+    }
 
     /// The day index and fractional hour it is at the place right now.
     func localNow(_ now: Date = .now) -> (day: Int, hour: Double) {

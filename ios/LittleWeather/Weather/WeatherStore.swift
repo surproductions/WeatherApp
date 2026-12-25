@@ -9,10 +9,10 @@ final class WeatherStore {
     var currentID: String { didSet { save() } }
     var fahrenheit: Bool { didSet { save() } }
 
+    /// Places whose last download didn't work.
+    private var failed: Set<String> = []
     @ObservationIgnored private var loadedAt = Date.distantPast
     @ObservationIgnored private var retriedAt = Date.distantPast
-    /// Places whose last download didn't work.
-    @ObservationIgnored private var failed: Set<String> = []
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let sampleOnly: Bool
 
@@ -20,19 +20,40 @@ final class WeatherStore {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.data(forKey: "saved").flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
-        places = saved.flatMap { $0.places.isEmpty ? nil : $0.places } ?? Place.defaults
-        currentID = saved?.current ?? Place.defaults[0].id
-        fahrenheit = saved?.fahrenheit ?? (Locale.current.measurementSystem == .us)
+        places = Place.defaults
+        currentID = Place.defaults[0].id
+        fahrenheit = Locale.current.measurementSystem == .us
         sampleOnly = defaults.bool(forKey: "demoSample")
-        if let place = defaults.string(forKey: "demoPlace") { currentID = place }
+        restore()
     }
 
     var current: Place { places.first { $0.id == currentID } ?? places[0] }
-    var showsSample: Bool { places.contains { forecasts[$0.id]?.isSample == true } }
+
+    /// What to know about the numbers on screen when they are made up, or old because updating them keeps failing.
+    func caveat(for places: [Place], now: Date = .now) -> String? {
+        let shown = places.compactMap { forecasts[$0.id] }
+        if shown.contains(where: \.isSample) { return "Sample forecast" }
+        let stuck = places.filter { failed.contains($0.id) }.compactMap { forecasts[$0.id]?.loaded }
+        guard let oldest = stuck.min() else { return nil }
+        let hours = Int(now.timeIntervalSince(oldest) / 3600)
+        if hours < 1 { return nil }
+        return hours == 1 ? "Updated an hour ago" : hours < 48 ? "Updated \(hours) hours ago" : "Updated \(hours / 24) days ago"
+    }
 
     private func save() {
         defaults.set(try? JSONEncoder().encode(Saved(places: places, current: currentID, fahrenheit: fahrenheit)), forKey: "saved")
+    }
+
+    /// Reads what an earlier run left. iOS can start an app before the phone is first unlocked, when nothing can be
+    /// read yet, so this is done again once the app is on screen.
+    private func restore() {
+        func read<T: Decodable>(_ key: String) -> T? { defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) } }
+        if let saved: Saved = read("saved"), !saved.places.isEmpty {
+            places = saved.places
+            fahrenheit = saved.fahrenheit
+            currentID = saved.current
+        }
+        if !sampleOnly, let old: [String: Forecast] = read("forecasts") { forecasts = old.compactMapValues { $0.fromToday() } }
     }
 
     // MARK: Places
@@ -41,12 +62,17 @@ final class WeatherStore {
         // the starting places have ids of their own, so a search can find one of them again
         let place = places.first { $0.isSameTown(as: new) } ?? new
         if let i = places.firstIndex(where: { $0.id == place.id }) {
-            if place.id == "here" { places[i] = place; forecasts[place.id] = nil }
+            if place.id == "here" {
+                let old = places[i]
+                places[i] = place
+                if old.isNear(place) { places[i].scenery = old.scenery } // it may have been picked by hand
+                forecasts[place.id] = nil
+            }
         } else {
             places.append(place)
         }
         currentID = place.id
-        Task { await load(place) }
+        Task { await load([place]) }
     }
 
     func remove(_ place: Place) {
@@ -65,7 +91,11 @@ final class WeatherStore {
 
     // MARK: Loading
 
+    /// Called when the app opens and every minute after that.
     func refreshIfStale() async {
+        if loadedAt == .distantPast, forecasts.isEmpty { restore() }
+        // at midnight the week moves on, even without a new forecast
+        for (id, f) in forecasts where f.daysOver() > 0 { forecasts[id] = f.fromToday() }
         if Date.now.timeIntervalSince(loadedAt) > 30 * 60 {
             await refresh()
         } else if !failed.isEmpty, Date.now.timeIntervalSince(retriedAt) > 2 * 60 {
@@ -84,6 +114,8 @@ final class WeatherStore {
         // separate tasks, so that leaving a screen or the app halfway doesn't cancel the downloads
         let loads = places.map { place in Task { await load(place) } }
         for l in loads { await l.value }
+        // for the next time the app opens without a connection
+        if !sampleOnly { defaults.set(try? JSONEncoder().encode(forecasts.filter { !$0.value.isSample }), forKey: "forecasts") }
     }
 
     private func load(_ place: Place) async {
@@ -97,7 +129,6 @@ final class WeatherStore {
             // never swap a real forecast for a sample one
             forecasts[place.id] = .sample(for: place)
         }
-        Trace.mark("forecast \(place.id)")
     }
 
     // MARK: Units
@@ -112,9 +143,9 @@ final class WeatherStore {
     /// Small amounts keep a decimal, so that drizzle doesn't read as nothing.
     private static func metric(_ v: Double, _ unit: String) -> String { v > 0 && v < 9.95 ? String(format: "%.1f \(unit)", v) : "\(Int(v.rounded())) \(unit)" }
 
-    /// What fell on a day. A dry day in a snowy week counts as no snow, but a wet one as rain.
+    /// What fell on a day, in line with how the day is described. A dry day in a snowy week counts as no snow.
     func total(_ day: Day, in f: Forecast) -> (name: String, amount: String) {
-        let snowy = day.snow >= 0.1 || (day.precip < 0.1 && f.days.contains { $0.snow >= 0.5 })
+        let snowy = Sky.isSnow(day.code) || (!Sky.isRain(day.code) && (day.snow >= 0.1 || (day.precip < 0.1 && f.days.contains { $0.snow >= 0.5 })))
         return snowy ? ("Snow", snow(day.snow)) : ("Rain", rain(day.precip))
     }
 }

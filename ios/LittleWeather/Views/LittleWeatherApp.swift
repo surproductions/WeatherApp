@@ -4,8 +4,6 @@ import SwiftUI
 struct LittleWeatherApp: App {
     @State private var store = WeatherStore()
 
-    init() { Trace.start() }
-
     var body: some Scene {
         WindowGroup { RootView().environment(store) }
     }
@@ -41,22 +39,21 @@ struct RootView: View {
     }
 }
 
-/// Says when the numbers on screen aren't real, and offers another try.
-struct SampleNotice: View {
-    /// The place on screen; without one, any place counts.
-    var place: Place?
+/// Says when the numbers on screen are made up or old, and offers another try.
+struct Notice: View {
+    var places: [Place]
     @Environment(WeatherStore.self) private var store
     @State private var trying = false
 
     var body: some View {
-        if place.map({ store.forecasts[$0.id]?.isSample == true }) ?? store.showsSample {
+        if let caveat = store.caveat(for: places) {
             Button {
                 trying = true
                 Task { await store.refresh(); trying = false }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "wifi.exclamationmark")
-                    Text(trying ? "Trying again…" : "Sample forecast · Retry").lineLimit(1).minimumScaleFactor(0.6)
+                    Text(trying ? "Trying again…" : "\(caveat) · Retry").lineLimit(1).minimumScaleFactor(0.6)
                 }
                 .font(.footnote.weight(.semibold))
                 .padding(.horizontal, 12).padding(.vertical, 7)

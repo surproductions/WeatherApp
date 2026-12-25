@@ -14,6 +14,60 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(forecast([61, 61, 61, 0]).outlook(from: 0).fact, "Rain until 3 AM")
         XCTAssertEqual(forecast([0, 0], wind: 70).outlook(from: 0).fact, "Gale coming")
         XCTAssertEqual(forecast([0, 0]).outlook(from: 0).tip, "No umbrella needed.")
+        // the service can give a high chance of rain while no hour is wet
+        var maybe = forecast([0, 0, 0])
+        maybe.hours[2].prob = 100
+        XCTAssertEqual(maybe.outlook(from: 0).fact, "Rain possible from 2 AM")
+        XCTAssertEqual(maybe.outlook(from: 0).tip, "Take the umbrella.")
+    }
+
+    /// Words, numbers and picture must tell the same story.
+    func testWhatFallsIsSaidAndShown() {
+        var f = Forecast.sample(for: Place.defaults[0])
+        f.hours[12].code = 73; f.hours[12].prob = 2; f.hours[12].cloud = 0
+        f.hours[13].code = 3; f.hours[13].prob = 40; f.hours[13].temp = 9; f.hours[13].precip = 1
+        XCTAssertEqual(f.hours[12].wetness, "Snow")
+        XCTAssertEqual(f.hours[13].wetness, "40% chance of rain")
+        let snowing = SceneState(Place.defaults[0], f, day: 0, hour: 12), dry = SceneState(Place.defaults[0], f, day: 0, hour: 13)
+        XCTAssertGreaterThan(snowing.snow, 0)
+        XCTAssertGreaterThanOrEqual(snowing.cloud, 0.6, "snow out of a blue sky")
+        XCTAssertEqual(dry.rain + dry.snow, 0)
+    }
+
+    func testFinishedDaysAreDropped() throws {
+        let start = Date(timeIntervalSince1970: 1_798_167_600), f = Forecast.sample(for: Place.defaults[0], now: start) // Christmas noon in Tokyo
+        XCTAssertEqual(f.fromToday(start.addingTimeInterval(12 * 3600 - 60))?.days.count, 7)
+        let next = try XCTUnwrap(f.fromToday(start.addingTimeInterval(12 * 3600)))
+        XCTAssertEqual(next.days.first?.date, "2026-12-26")
+        XCTAssertEqual(next.hours.count, 144)
+        XCTAssertEqual(next.hours[0].temp, f.hours[24].temp)
+        XCTAssertNil(f.fromToday(start.addingTimeInterval(7 * 86400)))
+    }
+
+    func testSearchesAreAlsoTriedTheWayTheDirectorySpellsThem() {
+        XCTAssertEqual(OpenMeteo.spellings(of: "Tokyo"), ["Tokyo"])
+        XCTAssertTrue(OpenMeteo.spellings(of: "Peggy’s Cove").contains("Peggys Cove"))
+        XCTAssertTrue(OpenMeteo.spellings(of: "Paris Texas").contains("Paris, Texas"))
+        XCTAssertEqual(OpenMeteo.spellings(of: "Portland ME").first, "Portland, ME")
+        XCTAssertEqual(OpenMeteo.spellings(of: "London, UK").last, "London")
+    }
+
+    func testOnlyHiccupsAreTriedAgain() {
+        XCTAssertTrue(OpenMeteo.isHiccup(URLError(.networkConnectionLost)))
+        XCTAssertTrue(OpenMeteo.isHiccup(OpenMeteo.Failure.status(503)))
+        for e: Error in [URLError(.notConnectedToInternet), URLError(.timedOut), URLError(.cancelled), OpenMeteo.Failure.status(429), CancellationError()] {
+            XCTAssertFalse(OpenMeteo.isHiccup(e), "\(e)")
+        }
+    }
+
+    func testSceneryForAPlace() {
+        func scenery(_ height: Double?, _ people: Double = 5000) -> Scenery {
+            OpenMeteo.Match(id: 1, name: "x", latitude: 0, longitude: 0, elevation: height, population: people, country_code: "NL").scenery
+        }
+        for height: Double? in [nil, -9999, -1, 0, 12] { XCTAssertEqual(scenery(height), .coast) } // the directory lists Monaco at -9999 m
+        XCTAssertEqual(scenery(-70), .desert)
+        XCTAssertEqual(scenery(1600), .alpine)
+        XCTAssertEqual(scenery(100, 30_000), .city)
     }
 
     func testClock() {
@@ -110,6 +164,45 @@ final class WeatherTests: XCTestCase {
         s.add(Place(id: "2", name: "Paris", region: "Texas", lat: 33.66, lon: -95.56, scenery: .city))
         XCTAssertEqual(s.places.count, 6)
         XCTAssertEqual(s.current.region, "Texas")
+        s.add(Place(id: "6102217", name: "Peggys Cove", region: "Nova Scotia", lat: 44.49, lon: -63.92, scenery: .coast))
+        XCTAssertEqual(s.currentID, "peggys-cove")
+    }
+
+    /// Reopening without a connection shows the last real forecast and its age, not an invented one.
+    @MainActor func testOldForecastsAreKeptAndSaidToBeOld() throws {
+        let defaults = UserDefaults(suiteName: "tests")!
+        defaults.removePersistentDomain(forName: "tests")
+        var kept = Forecast.sample(for: Place.defaults[0])
+        kept.isSample = false
+        kept.loaded = .now.addingTimeInterval(-3.5 * 3600)
+        var over = Forecast.sample(for: Place.defaults[1], now: .now.addingTimeInterval(-9 * 86400))
+        over.isSample = false
+        defaults.set(try JSONEncoder().encode(["tokyo": kept, "zermatt": over]), forKey: "forecasts")
+        let s = WeatherStore(defaults: defaults)
+        XCTAssertEqual(s.forecasts["tokyo"]?.isSample, false)
+        XCTAssertNil(s.forecasts["zermatt"], "a week that is over is no use")
+        XCTAssertNil(s.caveat(for: s.places))
+    }
+
+    /// iOS can start the app before the phone is unlocked, when saved data can't be read yet.
+    @MainActor func testPlacesAreReadAgainOnceThePhoneIsUnlocked() async throws {
+        let early = store(), defaults = UserDefaults(suiteName: "tests")!
+        XCTAssertEqual(early.places.count, 4)
+        struct Saved: Encodable { var places: [Place]; var current: String; var fahrenheit: Bool }
+        let mine = Place(id: "7", name: "Mine", region: "", lat: 10, lon: 10, scenery: .coast)
+        defaults.set(try JSONEncoder().encode(Saved(places: [mine], current: "7", fahrenheit: true)), forKey: "saved")
+        await early.refreshIfStale()
+        XCTAssertEqual(early.places, [mine])
+        XCTAssertTrue(early.fahrenheit)
+    }
+
+    @MainActor func testDamagedDataIsIgnored() {
+        let defaults = UserDefaults(suiteName: "tests")!
+        for junk in ["", "{", "null", "[]", #"{"places":[]}"#, #"{"places":[{"id":1}],"current":"x","fahrenheit":true}"#] {
+            defaults.set(Data(junk.utf8), forKey: "saved")
+            defaults.set(Data(junk.utf8), forKey: "forecasts")
+            XCTAssertEqual(WeatherStore(defaults: defaults).places.count, 4, junk)
+        }
     }
 
     @MainActor func testPlacesAndUnitsAreRemembered() {
@@ -140,8 +233,8 @@ final class WeatherTests: XCTestCase {
     @MainActor func testDayTotals() {
         let s = store()
         s.fahrenheit = false
-        func day(_ precip: Double, _ snow: Double) -> Day { Day(date: "2026-12-24", code: 0, max: 1, min: 0, precip: precip, snow: snow) }
-        let f = Forecast(isSample: false, offset: 0, hours: [], days: [day(5, 6.2), day(4, 0), day(0, 0)])
+        func day(_ code: Int, _ precip: Double, _ snow: Double) -> Day { Day(date: "2026-12-24", code: code, max: 1, min: 0, precip: precip, snow: snow) }
+        let f = Forecast(isSample: false, offset: 0, hours: [], days: [day(73, 5, 6.2), day(61, 4, 0.3), day(0, 0, 0)])
         XCTAssertEqual(s.total(f.days[0], in: f).amount, "6.2 cm")
         XCTAssertEqual(s.total(f.days[1], in: f).name, "Rain")
         XCTAssertEqual(s.total(f.days[2], in: f).name, "Snow")

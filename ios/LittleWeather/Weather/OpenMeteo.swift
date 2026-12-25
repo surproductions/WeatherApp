@@ -15,10 +15,26 @@ enum OpenMeteo {
         url.scheme = "https"; url.host = host; url.path = path
         url.queryItems = query.map(URLQueryItem.init)
         guard let address = url.url else { throw Failure.malformed }
+        do { return try JSONDecoder().decode(T.self, from: try await data(address)) } catch let error where isHiccup(error) {
+            try await Task.sleep(for: .milliseconds(700))
+            return try JSONDecoder().decode(T.self, from: try await data(address))
+        }
+    }
+
+    private static func data(_ address: URL) async throws -> Data {
         let (data, response) = try await session.data(from: address)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200 else { throw Failure.status(status) }
-        return try JSONDecoder().decode(T.self, from: data)
+        return data
+    }
+
+    /// Whether trying again right away is likely to help. Phones often drop the first request after a pause.
+    static func isHiccup(_ error: Error) -> Bool {
+        switch error {
+        case let e as URLError: ![.cancelled, .timedOut, .notConnectedToInternet].contains(e.code)
+        case Failure.status(let s): s >= 500
+        default: false
+        }
     }
 
     // MARK: Forecast
@@ -82,8 +98,10 @@ enum OpenMeteo {
             let dry: Set = ["SA", "AE", "QA", "KW", "OM", "YE", "EG", "LY", "DZ", "NE", "TD", "ML", "MR", "SD", "NA", "BW", "JO", "IQ", "TM"]
             let dryStates: Set = ["Arizona", "Nevada", "New Mexico", "Utah", "Northern Territory"]
             if dry.contains(country_code ?? "") || dryStates.contains(admin1 ?? "") { return .desert }
-            if height > 0, height <= 25 { return .coast }
-            return height >= 400 || people < 60_000 ? .alpine : .city
+            // a few deep basins are hot and dry; otherwise low places, including those listed at 0 or -9999, are by the sea
+            if height < -40, height > -1000 { return .desert }
+            if height <= 25 { return .coast }
+            return height >= 400 || people < 10_000 ? .alpine : .city
         }
         var place: Place {
             Place(id: "\(id)", name: name, region: [admin1, country].compactMap { $0 }.filter { $0 != name }.joined(separator: ", "),
@@ -93,7 +111,24 @@ enum OpenMeteo {
 
     static func search(_ text: String) async throws -> [Place] {
         struct Results: Decodable { var results: [Match]? }
-        let r: Results = try await get("geocoding-api.open-meteo.com", "/v1/search", ["name": text, "count": "8", "language": "en"])
-        return (r.results ?? []).map(\.place)
+        // names are matched, and returned, in the phone's language
+        let language = Locale.preferredLanguages.first.flatMap { Locale(identifier: $0).language.languageCode?.identifier } ?? "en"
+        for name in spellings(of: text) {
+            let r: Results = try await get("geocoding-api.open-meteo.com", "/v1/search", ["name": name, "count": "8", "language": language])
+            if let found = r.results, !found.isEmpty { return found.map(\.place) }
+        }
+        return []
+    }
+
+    /// What to look up, in order, until something is found. The directory is picky: it knows "Peggys Cove", "Paris, Texas"
+    /// and "Washington", but not "Peggy's Cove", "Paris Texas" or "Washington DC".
+    static func spellings(of text: String) -> [String] {
+        let plain = text.filter { !"'’‘`".contains($0) }, words = plain.split(separator: " ")
+        var all = plain == text ? [text] : [text, plain]
+        guard words.count > 1, let last = words.last else { return all }
+        let start = words.dropLast().joined(separator: " ")
+        // "San Francisco CA" comes first with its comma, since without one it finds villages in Mexico
+        if !plain.contains(",") { all.insert("\(start), \(last)", at: last.count == 2 ? 0 : all.count) }
+        return all + [start.trimmingCharacters(in: .punctuationCharacters)]
     }
 }

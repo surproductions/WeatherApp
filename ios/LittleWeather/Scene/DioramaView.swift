@@ -85,7 +85,6 @@ struct DioramaView: UIViewRepresentable {
                 let (state, size, insets) = self.lock.withLock { (self.goal, self.size, self.insets) }
                 d.frame(size: size, top: insets.top, bottom: insets.bottom)
                 d.update(state, time: 0, yaw: 0)
-                Trace.mark("world built")
                 DispatchQueue.main.async {
                     guard let view, self.scenery == s else { return }
                     view.prepare([d.scene]) { _ in
@@ -97,7 +96,6 @@ struct DioramaView: UIViewRepresentable {
 
         private func reveal(_ d: Diorama, _ s: Scenery, in view: SCNView) {
             guard scenery == s else { return } // another one was picked meanwhile
-            Trace.mark("world shown")
             lock.withLock { diorama = d; now = nil; needsFrame = true }
             view.alpha = 0
             view.scene = d.scene
@@ -158,14 +156,13 @@ actor Snapshots {
         world.update(state, time: 104, yaw: 0.1, still: true)
         SCNTransaction.flush()
         // SceneKit can hand back an empty picture while shaders are still compiling, so look before using it
-        for attempt in 0..<8 {
+        for _ in 0..<8 {
             renderer.scene = world.scene
             renderer.pointOfView = world.camera
             renderer.autoenablesDefaultLighting = false
             _ = renderer.prepare(world.scene, shouldAbortBlock: nil)
             let image = renderer.snapshot(atTime: 0, with: size, antialiasingMode: .multisampling4X)
             if Self.hasContent(image) { return image }
-            Trace.mark("blank picture of \(scenery.rawValue), attempt \(attempt + 1)")
             try? await Task.sleep(for: .milliseconds(250))
             if Task.isCancelled { return nil }
             // another place may have used the same world during the pause

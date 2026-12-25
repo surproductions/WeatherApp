@@ -13,6 +13,36 @@ test('outlook names when rain starts and stops', () => {
   assert.equal(w.outlook(hrs(dry, { wind: 70 }), 0).fact, 'Gale coming');
 });
 
+test('what is falling never contradicts the chance of rain', () => {
+  const hours = hrs([0, 0, 0, 0], { prob: 10 });
+  hours[2].prob = 100; // a high chance, though no hour is wet
+  assert.deepEqual(w.outlook(hours, 0), { fact: 'Rain possible from 2 AM', tip: 'Take the umbrella.' });
+  hours[0] = { ...hours[0], prob: 60, temp: -4 };
+  assert.deepEqual(w.outlook(hours, 0), { fact: 'Snow possible', tip: 'Wear proper boots.' });
+  assert.equal(w.wetness({ code: 73, prob: 2, temp: -3 }), 'Snow');
+  assert.equal(w.wetness({ code: 3, prob: 40, temp: 9 }), '40% chance of rain');
+  const p = w.DEFAULT_PLACES[0], wx = w.sampleForecast(p);
+  Object.assign(wx.hours[12], { code: 61, precip: 2, cloud: 0 });
+  assert.ok(w.sceneAt(p, wx, 0, 12).cloud >= 0.6, 'rain out of a blue sky');
+});
+
+test('at midnight the first day goes', () => {
+  const p = w.DEFAULT_PLACES[0], start = Date.parse('2026-12-25T03:00Z'), wx = w.sampleForecast(p, start); // noon in Tokyo
+  assert.equal(w.fromToday(wx, Date.parse('2026-12-25T14:59Z')), wx);
+  const next = w.fromToday(wx, Date.parse('2026-12-25T15:00Z'));
+  assert.deepEqual([next.days.length, next.hours.length, next.days[0].date, next.hours[0].time], [6, 144, '2026-12-26', '2026-12-26T00:00']);
+  assert.equal(w.fromToday(wx, start + 7 * 864e5), null);
+  assert.deepEqual([0.5, 1.2, 5, 60].map((h) => w.ageOf({ loaded: start }, start + h * 3600e3)), [null, 'an hour ago', '5 hours ago', '2 days ago']);
+});
+
+test('searches are also tried the way the place directory spells them', () => {
+  assert.deepEqual(w.spellings('Tokyo'), ['Tokyo']);
+  assert.ok(w.spellings('Peggy’s Cove').includes('Peggys Cove'));
+  assert.ok(w.spellings('Paris Texas').includes('Paris, Texas'));
+  assert.equal(w.spellings('Portland ME')[0], 'Portland, ME');
+  assert.equal(w.spellings('London, UK').at(-1), 'London');
+});
+
 test('clock labels wrap correctly', () => {
   assert.equal(w.clockLabel(0), '12:00 AM');
   assert.equal(w.clockLabel(15.5), '3:30 PM');
@@ -47,23 +77,28 @@ test('live responses are parsed, with gaps filled', () => {
   assert.equal(wx.hours[0].feels, 3);
   assert.equal(wx.hours[0].depth, 12);
   assert.equal(wx.hours[0].cloud, 0.8);
+  j.hourly.time = [];
+  assert.throws(() => w.parseForecast(j), /empty/);
 });
 
 test('scene guesses', () => {
   assert.equal(w.guessScene({ population: 9e6, elevation: 40 }), 'city');
   assert.equal(w.guessScene({ population: 5000, elevation: 1600 }), 'alpine');
-  assert.equal(w.guessScene({ population: 5000, elevation: 4 }), 'coast');
+  assert.equal(w.guessScene({ population: 30000, elevation: 100 }), 'city');
+  for (const elevation of [4, 0, -1, -9999, undefined]) assert.equal(w.guessScene({ population: 5000, elevation }), 'coast');
+  assert.equal(w.guessScene({ population: 5000, elevation: -70 }), 'desert');
   assert.equal(w.guessScene({ population: 5000, elevation: 700, admin1: 'Arizona' }), 'desert');
 });
 
-test('a wet day in a snowy week counts as rain', () => {
-  const days = [{ snow: 6, precip: 5 }, { snow: 0, precip: 4 }, { snow: 0, precip: 0 }], wx = { days };
-  assert.deepEqual(days.map((d) => w.fellAsSnow(wx, d)), [true, false, true]);
+test('a day’s total matches how the day is described', () => {
+  const days = [{ code: 73, snow: 6, precip: 5 }, { code: 61, snow: 0.3, precip: 4 }, { code: 0, snow: 0, precip: 0 }, { code: 71, snow: 0, precip: 0.1 }], wx = { days };
+  assert.deepEqual(days.map((d) => w.fellAsSnow(wx, d)), [true, false, true, true]);
   assert.equal(w.fellAsSnow({ days: [days[2]] }, days[2]), false);
 });
 
 test('a search result for a place already on the list is recognised', () => {
   const tokyo = w.DEFAULT_PLACES[0];
   assert.ok(w.samePlace(tokyo, { id: '1850147', name: 'Tokyo', lat: 35.6895, lon: 139.69171 }));
+  assert.ok(w.samePlace(w.DEFAULT_PLACES[2], { id: '6102217', name: 'Peggys Cove', lat: 44.49, lon: -63.92 }));
   assert.ok(!w.samePlace({ id: '1', name: 'Paris', lat: 48.85, lon: 2.35 }, { id: '2', name: 'Paris', lat: 33.66, lon: -95.56 }));
 });

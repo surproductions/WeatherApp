@@ -13,7 +13,7 @@ final class UsingTheAppTests: XCTestCase {
     /// Starts the app. `fresh` hides anything saved by an earlier test.
     private func open(_ extra: [String] = [], sample: Bool = true, fresh: Bool = true) {
         app.terminate()
-        app.launchArguments = ["-demoSample", sample ? "YES" : "NO", "-AppleLocale", "en_US"] + (fresh ? ["-saved", "none"] : []) + extra
+        app.launchArguments = ["-demoSample", sample ? "YES" : "NO", "-AppleLocale", "en_US"] + (fresh ? ["-saved", "none", "-forecasts", "none"] : []) + extra
         app.launch()
     }
 
@@ -78,11 +78,21 @@ final class UsingTheAppTests: XCTestCase {
     func testPlayingTheDay() {
         open()
         see("Tokyo")
-        let before = clock.label
         app.buttons["Play day"].tap()
-        XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: 90), "the day never finishes")
-        XCTAssertFalse(clock.label.contains("Undo") || clock.label.contains("arrow"), "still off the clock: \(clock.label)")
-        print("PLAYED", before, "->", clock.label)
+        XCTAssertTrue(app.buttons["Pause"].waitForExistence(timeout: 5), "it doesn't start")
+        var times: Set<String> = []
+        let end = Date.now.addingTimeInterval(90)
+        while app.buttons["Pause"].exists, Date.now < end { times.insert(clock.label) }
+        print("PLAYED", times.count, "times seen, then", clock.label)
+        XCTAssertGreaterThan(times.count, 3, "the clock stands still")
+        XCTAssertTrue(app.buttons["Play day"].exists, "the day never finishes")
+        // pausing halfway keeps the hour
+        app.buttons["Play day"].tap()
+        sleep(3)
+        app.buttons["Pause"].tap()
+        let paused = clock.label
+        sleep(2)
+        XCTAssertEqual(clock.label, paused)
     }
 
     func testTurningTheWorldAndChangingScenery() {
@@ -220,8 +230,9 @@ final class UsingTheAppTests: XCTestCase {
 
     /// Apple's own check for cut-off text, small buttons, weak contrast and missing labels.
     func testAccessibilityAudit() throws {
-        open(["-demoHour", "13"])
+        open()
         see("Tokyo")
+        curve.coordinate(withNormalizedOffset: CGVector(dx: 0.54, dy: 0.4)).tap() // daylight, whenever this runs
         for name in ["Today", "Week", "Places"] {
             tab(name)
             sleep(4)

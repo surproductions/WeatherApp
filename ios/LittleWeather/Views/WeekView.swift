@@ -4,7 +4,8 @@ struct WeekView: View {
     var isShown: Bool
     var isActive: Bool
     @Environment(WeatherStore.self) private var store
-    @State private var day = UserDefaults.standard.integer(forKey: "demoDay")
+    /// The date being looked at; nil is today. Not a position, since the first day moves on at midnight.
+    @State private var picked: String?
     @State private var header = 0.0
     @State private var card = 0.0
     /// Room for the two temperatures in a column.
@@ -13,10 +14,10 @@ struct WeekView: View {
     var body: some View {
         let place = store.current
         Group {
-            if let f = store.forecasts[place.id] { content(place, f, min(max(day, 0), f.days.count - 1)) }
+            if let f = store.forecasts[place.id] { content(place, f, f.days.firstIndex { $0.date == picked } ?? 0) }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }
-        .onChange(of: store.currentID) { day = 0 }
+        .onChange(of: store.currentID) { picked = nil }
     }
 
     @ViewBuilder private func content(_ place: Place, _ f: Forecast, _ day: Int) -> some View {
@@ -25,7 +26,7 @@ struct WeekView: View {
             VStack(spacing: 6) {
                 Text(Clock.weekday(d.date, .wide)).font(.system(size: 34, weight: .heavy)).tracking(-1)
                 Text("\(Sky.describe(d.code)), \(store.degrees(d.max)) degrees").font(.callout.weight(.medium))
-                SampleNotice(place: place)
+                Notice(places: [place])
             }
             .frame(maxWidth: .infinity)
             .foregroundStyle(sky.topInk)
@@ -57,7 +58,7 @@ struct WeekView: View {
             .padding(.horizontal, 8)
             HStack(spacing: 2) {
                 ForEach(f.days.indices, id: \.self) { i in
-                    Button { withAnimation(.snappy) { self.day = i } } label: { column(f.days[i], i == day, hi, lo) }
+                    Button { withAnimation(.snappy) { picked = f.days[i].date } } label: { column(f.days[i], i == day, hi, lo) }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(Clock.weekday(f.days[i].date, .wide)): \(Sky.describe(f.days[i].code)), high \(store.degrees(f.days[i].max)), low \(store.degrees(f.days[i].min))")
                         .accessibilityAddTraits(i == day ? .isSelected : [])

@@ -8,13 +8,7 @@ struct TodayView: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     /// The hour being looked at; nil follows the clock.
-    @State private var picked: Double? = {
-        #if DEBUG
-        UserDefaults.standard.object(forKey: "demoHour").map { _ in UserDefaults.standard.double(forKey: "demoHour") }
-        #else
-        nil
-        #endif
-    }()
+    @State private var picked: Double?
     @State private var playing = false
     @State private var header = 0.0
     @State private var footer = 0.0
@@ -42,7 +36,7 @@ struct TodayView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(place.name).font(.system(size: 34, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
+                        PlaceName(name: place.name)
                         if !textSize.isAccessibilitySize { outlook(words) }
                     }
                     Spacer(minLength: 12)
@@ -55,16 +49,15 @@ struct TodayView: View {
                 }
                 // large text needs the whole width
                 if textSize.isAccessibilitySize { outlook(words) }
-                SampleNotice(place: place)
+                Notice(places: [place])
             }
             .foregroundStyle(sky.topInk)
             .onGeometryChange(for: Double.self) { $0.frame(in: .global).maxY } action: { header = $0 }
-            .onAppear { Trace.mark("today text") }
 
             Spacer(minLength: 0).allowsHitTesting(false)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text("Feels \(store.degrees(c.feels))° · Wind \(store.speed(c.wind)) · \(Int(c.prob.rounded()))% chance of \(c.temp < 1 ? "snow" : "rain")")
+                Text("Feels \(store.degrees(c.feels))° · Wind \(store.speed(c.wind)) · \(c.wetness)")
                     .font(.footnote.weight(.medium))
                 HStack {
                     Button { playing = false; withAnimation { picked = nil } } label: {
@@ -132,6 +125,21 @@ struct TodayView: View {
     }
 }
 
+/// A name in large type. SwiftUI would sooner break a long word than shrink it, so this picks a size at which every word fits.
+struct PlaceName: View {
+    var name: String
+    @State private var room = 0.0
+
+    var body: some View {
+        let style: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 34, weight: .heavy), .kern: -1]
+        let widths = name.split(separator: " ").map { Double((String($0) as NSString).size(withAttributes: style).width) }
+        let size = room > 0 ? 34 * clamp(room / (widths.max() ?? 1), 0.6, 1) : 34
+        Text(name).font(.system(size: size, weight: .heavy)).tracking(-1).lineLimit(2).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { room = $0 }
+    }
+}
+
 /// The sun's height through the day, with rain and snow as drops along the bottom. Drag to pick an hour.
 struct DayCurve: View {
     var place: Place
@@ -177,7 +185,7 @@ struct DayCurve: View {
 
     private func drops(_ w: Double, _ h: Double) -> some View {
         Canvas { ctx, _ in
-            for (i, x) in forecast.hours.dropFirst(day * 24).prefix(24).enumerated() where x.precip >= 0.1 || x.snow >= 0.05 {
+            for (i, x) in forecast.hours.dropFirst(day * 24).prefix(24).enumerated() where Sky.kind(x.code) != nil {
                 for j in 0..<min(3, max(1, Int((x.precip / 1.2).rounded(.up)))) {
                     ctx.fill(Path(ellipseIn: CGRect(x: (Double(i) + 0.5) / 24 * w - 2.4, y: h - 5 - Double(j) * 7, width: 4.8, height: 4.8)), with: .foreground)
                 }

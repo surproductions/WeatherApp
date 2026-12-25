@@ -10,7 +10,9 @@ struct PlacesView: View {
         @Bindable var store = store
         NavigationStack {
             List {
-                if store.showsSample { SampleNotice().frame(maxWidth: .infinity).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+                if store.caveat(for: store.places) != nil {
+                    Notice(places: store.places).frame(maxWidth: .infinity).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                }
                 ForEach(store.places) { place in
                     Button { store.currentID = place.id; onChoose() } label: { PlaceCard(place: place) }
                         .buttonStyle(.plain)
@@ -71,7 +73,7 @@ struct PlaceCard: View {
                 if let picture { Image(uiImage: picture).resizable().frame(width: Self.size.width, height: Self.size.height).transition(.opacity) }
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(place.name).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(title).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.75)
                 Text(moment?.fact ?? "Loading…").font(.subheadline.weight(.semibold)).lineLimit(2).minimumScaleFactor(0.7)
                 Spacer(minLength: 0)
                 Text(moment.map { "\(store.degrees($0.hour.temp))°" } ?? " ").font(.system(size: 36, weight: .heavy)).tracking(-1.5)
@@ -88,6 +90,12 @@ struct PlaceCard: View {
             let new = await Snapshots.shared.picture(place.scenery, state, size: CGSize(width: Self.size.width * 3, height: Self.size.height * 3))
             if let new { withAnimation { picture = new } }
         }
+    }
+
+    /// Two places can share a name, such as Paris in France and in Texas.
+    private var title: String {
+        let shared = store.places.contains { $0.id != place.id && $0.name == place.name }
+        return shared && !place.region.isEmpty ? "\(place.name), \(place.region)" : place.name
     }
 
     private struct Key: Equatable { var scenery: Scenery; var state: SceneState? }
@@ -130,7 +138,7 @@ struct AddPlaceView: View {
                 if let message { Text(message).foregroundStyle(.secondary) }
                 ForEach(results) { p in
                     Button { onAdd(p) } label: {
-                        Label { VStack(alignment: .leading) { Text(p.name).font(.headline); Text(p.region).font(.subheadline).foregroundStyle(.secondary) } }
+                        Label { VStack(alignment: .leading) { Text(p.name).font(.headline); if !p.region.isEmpty { Text(p.region).font(.subheadline).foregroundStyle(.secondary) } } }
                             icon: { Image(systemName: p.scenery.symbol) }
                     }
                     .foregroundStyle(.primary)

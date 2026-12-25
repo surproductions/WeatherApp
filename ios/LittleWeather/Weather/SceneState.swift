@@ -30,10 +30,11 @@ struct SceneState: Equatable, Sendable {
     init(_ place: Place, _ f: Forecast, day: Int, hour: Double) {
         let c = f.conditions(day: day, hour: hour).value
         (alt, angle) = Self.sun(place, offset: f.offset, date: f.days[day].date, hour: hour)
-        let snowing = c.snow > 0.02 || Sky.isSnow(c.code)
-        cloud = c.cloud
-        rain = !snowing && (Sky.isRain(c.code) || c.precip > 0.1) ? clamp(0.25 + sqrt(max(0, c.precip) / 5)) : 0
-        snow = snowing ? clamp(0.3 + c.snow / 2) : 0
+        // the code decides, as it does for the words; the amounts are already on their way to the next hour's
+        rain = Sky.isRain(c.code) ? clamp(0.25 + sqrt(max(0, c.precip) / 5)) : 0
+        snow = Sky.isSnow(c.code) ? clamp(0.3 + c.snow / 2) : 0
+        // nothing falls out of a blue sky, even where the forecast says so
+        cloud = rain > 0 || snow > 0 ? max(c.cloud, 0.6) : c.cloud
         cover = clamp(c.depth / 6)
         wind = clamp(c.wind / 60)
         fog = Sky.isFog(c.code) ? 1 : 0

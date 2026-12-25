@@ -23,11 +23,18 @@ enum Sky {
         }
     }
 
-    fileprivate static func kind(_ c: Int) -> (name: String, tip: String)? {
+    static func kind(_ c: Int) -> (name: String, tip: String)? {
         if isSnow(c) { return ("Snow", "Wear proper boots.") }
         if isStorm(c) { return ("Storms", "Best stay in.") }
         if isRain(c) { return ("Rain", "Take the umbrella.") }
         return nil
+    }
+}
+
+extension Hour {
+    /// What is falling, or else how likely that is. Showing both could read "Snow" and "2% chance of snow" at once.
+    var wetness: String {
+        Sky.kind(code) != nil ? Sky.describe(code) : "\(Int(prob.rounded()))% chance of \(temp < 1 ? "snow" : "rain")"
     }
 }
 
@@ -43,6 +50,10 @@ extension Forecast {
         }
         let wind = ahead.map(\.wind).max() ?? 0
         if wind >= 60 { return ("Gale coming", "Hold on to your hat.") }
+        // the service works out the chance of rain separately, and it can be high while no hour is wet
+        if let i = ahead.firstIndex(where: { $0.prob >= 50 }), let kind = Sky.kind(ahead[i].temp < 1 ? 71 : 61) {
+            return ("\(kind.name) possible" + (i > 0 ? " from \(Clock.hour(ahead[i].clock))" : ""), kind.tip)
+        }
         if wind >= 40 { return ("Strong wind", "Zip up your jacket.") }
         if ahead.contains(where: { Sky.isFog($0.code) }) { return ("Fog about", "Take it slow.") }
         let cloud = ahead.reduce(0) { $0 + $1.cloud } / Double(ahead.count), warmest = ahead.map(\.temp).max() ?? 0

@@ -20,8 +20,9 @@ main { display: grid; min-height: 0; }
 
 .today-head { display: flex; justify-content: space-between; gap: 12px; }
 h1, .panel h2 { font-size: 32px; }
+h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.16; margin-top: -.05em; }
 #outlook { margin-top: 8px; max-width: 13em; font-size: 16px; }
-.temp { font-size: 68px; font-weight: 800; letter-spacing: -.06em; line-height: .85; font-variant-numeric: tabular-nums; margin-right: -4px; }
+.temp { font-size: 68px; font-weight: 800; letter-spacing: -.06em; line-height: .85; font-variant-numeric: tabular-nums; margin-right: -4px; flex: none; }
 .week-head { text-align: center; }
 .week-head p { margin-top: 6px; }
 
@@ -48,10 +49,12 @@ h1, .panel h2 { font-size: 32px; }
 .curve:has(:focus-visible) { outline: 3px solid var(--ink-bottom); border-radius: 12px; }
 .ticks { display: flex; justify-content: space-evenly; font-size: 13px; padding: 2px 0; }
 .ticks span { width: 0; display: flex; justify-content: center; white-space: nowrap; }
+.curve, .ticks, #days { direction: ltr; } /* time runs to the right, also when the page is translated to Arabic */
 
 .card { background: #fdfdfb; color: #141a33; border-radius: 30px; margin: 0 -8px; padding: 18px 12px 12px; position: relative; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; padding: 0 8px 12px; font-weight: 600; }
-.card-head strong { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+.card-head span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card-head strong { font-size: 22px; font-weight: 800; letter-spacing: -.02em; flex: none; margin-left: 12px; }
 #days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
 #days button { height: 158px; border-radius: 24px; display: flex; flex-direction: column; align-items: center; padding: 11px 0 10px; font-size: 14px; font-weight: 700; color: #626779; transition: background .25s, color .25s; }
 #days button[aria-pressed=true] { background: #141a33; color: #fff; }
@@ -101,6 +104,17 @@ dialog::backdrop { background: rgb(20 26 51 / .45); }
   .panel { width: 420px; border-radius: 44px; box-shadow: 0 24px 60px rgb(60 60 110 / .2); padding-top: 28px; }
   nav { width: 420px; margin: 0 auto 16px; border-radius: 30px; padding: 6px; }
 }
+/* a phone on its side: the world beside the words */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1039px) {
+  main { padding: 0; }
+  .panel { width: 100vw; border-radius: 0; box-shadow: none; padding: 14px max(22px, env(safe-area-inset-right)) 8px max(22px, env(safe-area-inset-left)); }
+  [data-tab=today] #today, [data-tab=week] #week { display: grid; grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .world { grid-area: 1 / 2 / span 2; margin: 0; }
+  .day, .card { align-self: end; }
+  .day-row { margin: 0; }
+  nav { width: 100vw; margin: 0; border-radius: 0; padding: 4px max(14px, env(safe-area-inset-left)); }
+  nav button { height: 38px; }
+}
 /* desktop: all three side by side */
 @media (min-width: 1040px) {
   main { grid-template-columns: repeat(3, minmax(0, 400px)); gap: 32px; padding: 32px; align-items: center; }
@@ -109,5 +123,11 @@ dialog::backdrop { background: rgb(20 26 51 / .45); }
 }
 @media (max-height: 700px) {
   .temp { font-size: 54px; } .curve { height: 64px; } #days button { height: 132px; }
+}
+/* high-contrast colours drop every background, so what is picked needs an outline */
+@media (forced-colors: active) {
+  .pill, .round, .card, .place, dialog { border: 1px solid; }
+  nav button[aria-current=true], #days button[aria-pressed=true], .place.on { border: 3px solid Highlight; }
+  .track b { forced-color-adjust: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, .world.pop canvas { animation: none; transition: none; } }
