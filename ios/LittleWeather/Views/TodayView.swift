@@ -190,7 +190,10 @@ struct DayCurve: View {
                     .position(x: hour / 24 * w, y: y(sun))
             }
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { hour = clamp(Double($0.location.x) / w * 24, 0, 23.95) })
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let part = Double(drag.location.x / w) // on its own line, or Xcode 26.3 finds the sum ambiguous
+                hour = clamp(part * 24, 0, 23.95)
+            })
         }
         .accessibilityElement()
         .accessibilityLabel("Time of day")
