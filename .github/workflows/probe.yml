@@ -1,41 +1,24 @@
-# Temporary: films single tests on single devices.
+# Temporary: tries ways of removing a place on iOS 18.
 name: probe
 on: { workflow_dispatch: { inputs: { run: { required: true } } } }
 permissions: { contents: write, actions: read }
 env: { GH_TOKEN: '${{ github.token }}', PROJECT: ios/LittleWeather.xcodeproj }
 jobs:
-  film:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: folding, device: iPhone Duo, ios: '27', runner: xcode-27, xcode: '27.3', test: testLeavingAndComingBack }
-          - { name: oldest, device: iPhone 16, ios: '18.6', runner: macos-15, xcode: '26.3', test: testUnitsAndRemovingPlaces }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+  try:
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with: { name: apps, run-id: '${{ inputs.run }}', github-token: '${{ github.token }}' }
       - run: |
-          set -o pipefail
-          sudo xcode-select -s /Applications/Xcode_${{ matrix.xcode }}.app
-          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("${{ matrix.ios }}")) and any(.supportedDeviceTypes[]; .name == "${{ matrix.device }}"))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
-          ID=$(xcrun simctl create "Test phone" "${{ matrix.device }}" "$RUNTIME"); xcrun simctl bootstatus "$ID" -b
-          mkdir ready && tar -C ready -xzf plain.tgz
-          xcrun simctl install "$ID" ready/LittleWeather.app
-          xcrun simctl launch "$ID" com.surproductions.littleweather -demoSample YES
-          sleep 100
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("18.6")))] | last | .identifier')
+          ID=$(xcrun simctl create "Test phone" "iPhone 16" "$RUNTIME"); xcrun simctl bootstatus "$ID" -b
           DD="-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build"
-          xcodebuild $DD -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error|TEST BUILD"
-          rm -rf build/Build/Products/Debug-iphonesimulator/LittleWeather.app
-          cp -R ready/LittleWeather.app build/Build/Products/Debug-iphonesimulator/
-          xcrun simctl spawn "$ID" log stream --style compact --predicate 'process == "LittleWeather" AND (category CONTAINS "AppLifecycle" OR category CONTAINS "Scene" OR category CONTAINS "Touch" OR eventMessage CONTAINS "applicationState" OR eventMessage CONTAINS "deactivat")' > device.log &
-          xcodebuild $DD -resultBundlePath use.xcresult -only-testing:LittleWeatherUITests/UsingTheAppTests/${{ matrix.test }} -test-iterations 4 -run-tests-until-failure -collect-test-diagnostics never test-without-building 2>&1 | grep -vE "^\s*$" | tail -3000 > steps.log || true
-          grep -E "error|Test Case" steps.log
-      - if: always()
-        run: |
-          xcrun xcresulttool export attachments --path use.xcresult --output-path out || true
-          head -c 3000000 device.log > device-short.log
-          zip -qr pictures-${{ matrix.name }}.zip out steps.log device-short.log
-          gh release upload ios-latest pictures-${{ matrix.name }}.zip --clobber
+          for v in none norole plain noanimation sections nonotice notimeline; do
+            git checkout -q -- ios/LittleWeather; python3 ios/probe/variant.py $v
+            echo "=== $v"
+            xcodebuild $DD -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error:|TEST BUILD"
+            [ $v = none ] && { xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/LittleWeather.app; xcrun simctl launch "$ID" com.surproductions.littleweather -demoSample YES; sleep 60; }
+            xcodebuild $DD -resultBundlePath $v.xcresult -only-testing:LittleWeatherUITests/UsingTheAppTests/testUnitsAndRemovingPlaces -test-iterations 3 -collect-test-diagnostics never test-without-building 2>&1 | grep -E "error:|Test Case.*(passed|failed)"
+          done
+          true
