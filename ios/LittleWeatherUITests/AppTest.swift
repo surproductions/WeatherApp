@@ -54,7 +54,7 @@ class AppTest: XCTestCase {
         let want = on ? "on" : "off"
         guard FileManager.default.fileExists(atPath: "/tmp/network-is") else { throw XCTSkip("nothing here to cut the connection") }
         try want.write(toFile: "/tmp/network", atomically: true, encoding: .utf8)
-        for _ in 0..<40 {
+        for _ in 0..<240 { // usually a second or two, but a busy Mac takes its time
             if (try? String(contentsOfFile: "/tmp/network-is", encoding: .utf8))?.contains(want) == true { return }
             usleep(500_000)
         }

@@ -19,19 +19,24 @@ final class SafariTests: AppTest {
         XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 60), "the page doesn't open")
         XCTAssertTrue(pageClock.waitForExistence(timeout: 30), "no weather")
         sleep(6)
-        // on phones Safari's own tip covers half the page at first, and leaves with a tap beside it
-        let tip = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS 'View Bookmarks'")).firstMatch
-        if tip.exists {
-            page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
-            XCTAssertTrue(tip.waitForNonExistence(timeout: 5), "Safari's tip stays")
-        }
         picture("safari-today")
 
         // fingers rarely start exactly on the dot
         let day = page.sliders["Time of day"].firstMatch
         XCTAssertTrue(day.exists, "no curve")
         func at(_ x: Double) -> XCUICoordinate { day.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)) }
+        let was = pageClock.label
         at(0.25).tap()
+        sleep(1)
+        if pageClock.label == was {
+            // at first Safari's own tip covers the curve on some phones, and only leaves with its cross
+            print("SETTINGS closing Safari's tip")
+            safari.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -38, dy: -253)).tap()
+            sleep(2)
+            picture("safari-tip-closed")
+            at(0.25).tap()
+            sleep(1)
+        }
         XCTAssertNotNil(pageClock.label.range(of: "^(5:5|6:0)\\d AM", options: .regularExpression), "a quarter in shows \(pageClock.label)")
         at(0.4).press(forDuration: 0.1, thenDragTo: at(0.9))
         XCTAssertNotNil(pageClock.label.range(of: "^9:[23]\\d PM", options: .regularExpression), "late shows \(pageClock.label)")
