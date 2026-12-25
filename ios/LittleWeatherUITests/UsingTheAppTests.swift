@@ -167,7 +167,9 @@ final class UsingTheAppTests: AppTest {
             sleep(3)
             app.activate()
             see("Tokyo")
-            XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: 5), "still playing after coming back")
+            // an iPad only slides the window aside, where it can still be seen, and never tells the app that it was left
+            let screen = XCUIScreen.main.screenshot().image.size, isPad = min(screen.width, screen.height) > 700
+            XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: isPad ? 30 : 5), "still playing after coming back, on \(screen)")
         }
         sleep(2)
         picture("came-back")
