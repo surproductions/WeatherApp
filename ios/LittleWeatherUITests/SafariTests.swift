@@ -7,7 +7,10 @@ final class SafariTests: AppTest {
     private var page: XCUIElement { safari.webViews.firstMatch }
     private var pageClock: XCUIElement { page.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\d+:\\d\\d [AP]M")).firstMatch }
 
-    override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+        safari.terminate() // or its keyboard may stay in front of the next test
+    }
 
     func testTheWebVersion() throws {
         guard FileManager.default.fileExists(atPath: "/tmp/web-version") else { throw XCTSkip("no web version here") }
@@ -16,8 +19,12 @@ final class SafariTests: AppTest {
         XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 60), "the page doesn't open")
         XCTAssertTrue(pageClock.waitForExistence(timeout: 30), "no weather")
         sleep(6)
-        // Safari's own tips cover half the page at first, and leave with a tap beside them
-        for _ in 1...2 { page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.03)).tap(); sleep(1) }
+        // on phones Safari's own tip covers half the page at first, and leaves with a tap beside it
+        let tip = safari.staticTexts.matching(NSPredicate(format: "label CONTAINS 'View Bookmarks'")).firstMatch
+        if tip.exists {
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).tap()
+            XCTAssertTrue(tip.waitForNonExistence(timeout: 5), "Safari's tip stays")
+        }
         picture("safari-today")
 
         // fingers rarely start exactly on the dot
