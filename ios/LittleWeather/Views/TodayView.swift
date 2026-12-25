@@ -24,7 +24,7 @@ struct TodayView: View {
             }
         }
         .onChange(of: store.currentID) { playing = false; picked = nil }
-        .onChange(of: isActive) { if !isActive { playing = false } }
+        .onChange(of: isActive) { playing = false }
         // a folding iPhone was seen playing on after the app was left
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in playing = false }
         .task(id: playing) { if playing { await play() } }
@@ -119,6 +119,8 @@ struct TodayView: View {
         guard let f = store.forecasts[store.current.id] else { playing = false; return }
         let followsClock = picked == nil, start = picked ?? f.localNow().hour, began = ContinuousClock.now, length = 16.0
         while !Task.isCancelled {
+            // a tap can arrive just after the app was told that it's being left
+            guard UIApplication.shared.applicationState == .active else { playing = false; return }
             let gone = (ContinuousClock.now - began) / .seconds(1)
             picked = (start + min(1, gone / length) * 24).truncatingRemainder(dividingBy: 24)
             if gone >= length {
@@ -188,7 +190,7 @@ struct DayCurve: View {
                     .position(x: hour / 24 * w, y: y(sun))
             }
             .contentShape(.rect)
-            .gesture(DragGesture(minimumDistance: 0).onChanged { hour = clamp($0.location.x / w * 24, 0, 23.95) })
+            .gesture(DragGesture(minimumDistance: 0).onChanged { hour = clamp(Double($0.location.x) / w * 24, 0, 23.95) })
         }
         .accessibilityElement()
         .accessibilityLabel("Time of day")

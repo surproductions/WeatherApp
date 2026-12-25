@@ -159,12 +159,16 @@ final class UsingTheAppTests: AppTest {
     func testLeavingAndComingBack() {
         open()
         see("Tokyo")
-        app.buttons["Play day"].tap()
-        XCUIDevice.shared.press(.home)
-        sleep(3)
-        app.activate()
-        see("Tokyo")
-        XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: 5), "still playing after coming back")
+        // left at once, so that the tap and the leaving can arrive in either order, and a moment later
+        for wait in [0, 0, 0, 1] {
+            app.buttons["Play day"].tap()
+            sleep(UInt32(wait))
+            XCUIDevice.shared.press(.home)
+            sleep(3)
+            app.activate()
+            see("Tokyo")
+            XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: 5), "still playing after coming back")
+        }
         sleep(2)
         picture("came-back")
     }
