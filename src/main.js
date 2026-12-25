@@ -251,7 +251,13 @@ function go(tab) {
 }
 for (const b of document.querySelectorAll('nav button')) b.onclick = () => go(b.dataset.go);
 
-$('hour').oninput = (e) => { stop(); left = 24; followed = false; state.hour = +e.target.value; drawToday(); };
+const pick = (hour) => { stop(); left = 24; followed = false; state.hour = hour; drawToday(); };
+$('hour').oninput = (e) => pick(+e.target.value);
+const curve = $('curve').parentElement;
+const follow = (e) => { const r = $('curve').getBoundingClientRect(); pick(W.clamp(((e.clientX - r.left) / r.width) * 24, 0, 23.95)); };
+curve.onpointerdown = (e) => { if (e.button || !e.isPrimary) return; curve.setPointerCapture(e.pointerId); follow(e); };
+curve.onpointermove = (e) => { if (curve.hasPointerCapture(e.pointerId)) follow(e); };
+curve.onmousedown = (e) => { e.preventDefault(); $('hour').focus({ preventScroll: true, focusVisible: false }); }; // the arrow keys go on from here
 $('clock').onclick = () => { stop(); state.hour = null; drawToday(); };
 $('scenery').onclick = () => {
   const names = Object.keys(SCENES), p = place();

@@ -1,10 +1,10 @@
 name: iOS app
 
-# Tests the native app, uses it on six simulated phones, and attaches an unsigned .ipa to the "ios-latest" pre-release.
+# Tests the native app, uses it (and the web version, in Safari) on simulated devices, and attaches an unsigned .ipa to the "ios-latest" pre-release.
 on:
   push:
     branches: [claude/elegant-einstein-jb9iu6]
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'src/**', 'index.html', 'package-lock.json', '.github/workflows/ios.yml']
   workflow_dispatch:
 
 permissions:
@@ -16,6 +16,8 @@ concurrency:
 
 env:
   PROJECT: ios/LittleWeather.xcodeproj
+  # a failure would otherwise collect a full system diagnosis, which takes minutes
+  QUICK: -collect-test-diagnostics never
   GH_TOKEN: ${{ github.token }}
 
 jobs:
@@ -50,7 +52,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build -resultBundlePath use.xcresult -only-testing:LittleWeatherTests CODE_SIGNING_ALLOWED=NO test 2>&1 | grep -E "error|PICTURE|Test Case.*(passed|failed)|TEST (SUCC|FAIL)|crashed"
+          xcodebuild -project "$PROJECT" -scheme LittleWeather -destination "id=$ID" -derivedDataPath build -resultBundlePath use.xcresult -only-testing:LittleWeatherTests CODE_SIGNING_ALLOWED=NO $QUICK test 2>&1 | grep -E "error|PICTURE|Test Case.*(passed|failed)|TEST (SUCC|FAIL)|crashed"
       - name: Pictures
         if: always()
         run: bash ios/pictures.sh unit
@@ -69,7 +71,7 @@ jobs:
     env:
       # the prefix hands them to the app being tested
       TEST_RUNNER_CHECKED: 1
-      TEST_RUNNER_TSAN_OPTIONS: log_path=/tmp/found
+      TEST_RUNNER_TSAN_OPTIONS: log_path=/tmp/found report_thread_leaks=0 # SceneKit leaves a few of its own behind
       TEST_RUNNER_ASAN_OPTIONS: log_path=/tmp/found
     steps:
       - uses: actions/checkout@v5
@@ -83,13 +85,13 @@ jobs:
           xcodebuild $DD -only-testing:LittleWeatherTests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error|TEST BUILD"
       - name: Prove that a mistake is noticed
         run: |
-          TEST_RUNNER_MISTAKE=${{ matrix.name }} xcodebuild $DD -only-testing:LittleWeatherTests/WeatherTests/testDeliberateMistake test-without-building > proof.log 2>&1 || true
+          TEST_RUNNER_MISTAKE=${{ matrix.name }} xcodebuild $DD -only-testing:LittleWeatherTests/WeatherTests/testDeliberateMistake $QUICK test-without-building > proof.log 2>&1 || true
           cat /tmp/found.* >> proof.log 2>/dev/null || true
           grep -m1 -E "(Thread|Address)Sanitizer: " proof.log || { tail -40 proof.log; exit 1; }
           rm -f /tmp/found.*
       - name: Test
         run: |
-          FAILED=; xcodebuild $DD -only-testing:LittleWeatherTests test-without-building > full.log 2>&1 || FAILED=1
+          FAILED=; xcodebuild $DD -only-testing:LittleWeatherTests $QUICK test-without-building > full.log 2>&1 || FAILED=1
           grep -E "error|PICTURE|Test Case.*(passed|failed)|TEST EXECUTE|crashed" full.log || true
           cat /tmp/found.* >> full.log 2>/dev/null || true
           if grep -q -E "(Thread|Address)Sanitizer: " full.log; then FAILED=1; grep -E -A 24 "(Thread|Address)Sanitizer: " full.log | head -400; fi
@@ -108,6 +110,7 @@ jobs:
           - { name: smooth, device: iPhone Air, ios: '26', runner: macos-26, app: phone }
           - { name: oldest, device: iPhone 16, ios: '18.6', runner: macos-15, xcode: '26.3', app: plain }
           - { name: newest, device: iPhone 18 Pro Max, ios: '27', runner: xcode-27, xcode: '27.3', app: plain }
+          - { name: tablet, device: iPad mini (A17 Pro), ios: '26', runner: macos-26, app: plain }
           - { name: folding, device: iPhone Duo, ios: '27', runner: xcode-27, xcode: '27.3', app: plain, warm: 150 }
     name: use (${{ matrix.name }}, ${{ matrix.device }})
     runs-on: ${{ matrix.runner }}
@@ -153,6 +156,13 @@ jobs:
           done
           S
           nohup bash /tmp/network.sh >/dev/null 2>&1 &
+      - name: Serve the web version
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+          nohup npx vite preview --port 4173 --strictPort >/dev/null 2>&1 &
+          for _ in $(seq 30); do curl -sf http://localhost:4173/ >/dev/null && { touch /tmp/web-version; break; }; sleep 1; done
+          ls /tmp/web-version
       - name: Use the app
         run: |
           set -o pipefail
@@ -161,7 +171,7 @@ jobs:
           # swap in the release version
           rm -rf build/Build/Products/Debug-iphonesimulator/LittleWeather.app
           cp -R ready/LittleWeather.app build/Build/Products/Debug-iphonesimulator/
-          xcodebuild $DD -resultBundlePath use.xcresult -only-testing:LittleWeatherUITests test-without-building 2>&1 | grep -E "error|AUDIT|PLAYED|FOLD|SETTINGS|measured|Test Case.*(passed|failed|skipped)|TEST (EXECUTE )?(SUCC|FAIL)|crashed"
+          xcodebuild $DD -resultBundlePath use.xcresult -only-testing:LittleWeatherUITests $QUICK test-without-building 2>&1 | grep -E "error|AUDIT|PLAYED|FOLD|SETTINGS|measured|Test Case.*(passed|failed|skipped)|TEST (EXECUTE )?(SUCC|FAIL)|crashed"
       - name: Crashes
         if: failure()
         run: for f in ~/Library/Logs/DiagnosticReports/LittleWeather*; do [ -e "$f" ] && { echo "== $f"; head -c 6000 "$f"; }; done; true

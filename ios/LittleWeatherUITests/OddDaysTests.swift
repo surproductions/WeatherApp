@@ -131,6 +131,31 @@ final class OddDaysTests: AppTest {
         XCTAssertFalse(card("Tokyo").label.contains("Loading"))
     }
 
+    /// The app stays upright, and keeps working when the phone turns, goes dark or is left alone.
+    func testTurningThePhoneAndLeavingItOpen() {
+        open()
+        see("Tokyo")
+        let first = clock.label, began = Date.now
+        for (i, way) in [UIDeviceOrientation.landscapeLeft, .portraitUpsideDown, .landscapeRight, .portrait].enumerated() {
+            XCUIDevice.shared.orientation = way
+            sleep(2)
+            let window = app.windows.firstMatch.frame
+            XCTAssertLessThan(window.width, window.height, "it turns with the phone")
+            XCTAssertTrue(app.tabBars.buttons["Week"].isHittable)
+            if i == 0 { picture("phone-sideways") }
+        }
+        XCUIDevice.shared.appearance = .dark
+        sleep(3)
+        picture("dark-while-open")
+        tab("Places")
+        sleep(1)
+        picture("dark-while-open-places")
+        XCUIDevice.shared.appearance = .light
+        tab("Today")
+        sleep(UInt32(max(1, 125 - Date.now.timeIntervalSince(began))))
+        XCTAssertNotEqual(clock.label, first, "after two minutes it still shows the same time")
+    }
+
     /// Someone small gets hold of the phone.
     func testRandomTaps() {
         open()

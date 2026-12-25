@@ -17,7 +17,7 @@ npm run build    # static site in dist/, can be hosted from any folder
 npm test
 ```
 
-Forecasts and place search come from [Open-Meteo](https://open-meteo.com) and need no API key (its free tier is for non-commercial use). If it can't be reached, the app shows a sample forecast and says so.
+Forecasts and place search come from [Open-Meteo](https://open-meteo.com) and need no API key (its free tier is for non-commercial use). If it can't be reached, the app keeps the last forecast and says how old it is, or shows a sample forecast and says so if it has none yet.
 
 ## How it fits together
 
