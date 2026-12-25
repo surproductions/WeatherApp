@@ -159,16 +159,20 @@ final class UsingTheAppTests: AppTest {
     func testLeavingAndComingBack() {
         open()
         see("Tokyo")
+        let screen = XCUIScreen.main.screenshot().image.size, narrow = min(screen.width, screen.height)
+        // an iPad only slides the window aside, where it can still be seen, and never tells the app that it was left
+        let isPad = narrow > 700
+        // on the simulated folding iPhone the home button does nothing, so leave for another app
+        let other = narrow > 450 && !isPad ? XCUIApplication(bundleIdentifier: "com.apple.Preferences") : nil
         // left at once, so that the tap and the leaving can arrive in either order, and a moment later
         for wait in [0, 0, 0, 1] {
             app.buttons["Play day"].tap()
             sleep(UInt32(wait))
-            XCUIDevice.shared.press(.home)
+            if let other { other.activate() } else { XCUIDevice.shared.press(.home) }
             sleep(3)
+            if wait == 1 { picture("left") }
             app.activate()
             see("Tokyo")
-            // an iPad only slides the window aside, where it can still be seen, and never tells the app that it was left
-            let screen = XCUIScreen.main.screenshot().image.size, isPad = min(screen.width, screen.height) > 700
             XCTAssertTrue(app.buttons["Play day"].waitForExistence(timeout: isPad ? 30 : 5), "still playing after coming back, on \(screen)")
         }
         sleep(2)

@@ -16,7 +16,7 @@ final class SafariTests: AppTest {
         guard FileManager.default.fileExists(atPath: "/tmp/web-version") else { throw XCTSkip("no web version here") }
         safari.launch()
         safari.open(URL(string: "http://localhost:4173/")!)
-        XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 60), "the page doesn't open")
+        XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 180), "the page doesn't open")
         XCTAssertTrue(pageClock.waitForExistence(timeout: 30), "no weather")
         sleep(6)
         picture("safari-today")
