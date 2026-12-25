@@ -16,6 +16,8 @@ final class SafariTests: AppTest {
         XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 60), "the page doesn't open")
         XCTAssertTrue(pageClock.waitForExistence(timeout: 30), "no weather")
         sleep(6)
+        // Safari's own tips cover half the page at first, and leave with a tap beside them
+        for _ in 1...2 { page.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.03)).tap(); sleep(1) }
         picture("safari-today")
 
         // fingers rarely start exactly on the dot

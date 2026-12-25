@@ -143,9 +143,9 @@ final class WeatherStore {
     /// Small amounts keep a decimal, so that drizzle doesn't read as nothing.
     private static func metric(_ v: Double, _ unit: String) -> String { v > 0 && v < 9.95 ? String(format: "%.1f \(unit)", v) : "\(Int(v.rounded())) \(unit)" }
 
-    /// What fell on a day, in line with how the day is described. A dry day in a snowy week counts as no snow.
+    /// What fell on a day, in line with how the day is described. A dry day counts as no snow in a snowy week or in frost.
     func total(_ day: Day, in f: Forecast) -> (name: String, amount: String) {
-        let snowy = Sky.isSnow(day.code) || (!Sky.isRain(day.code) && (day.snow >= 0.1 || (day.precip < 0.1 && f.days.contains { $0.snow >= 0.5 })))
+        let snowy = Sky.isSnow(day.code) || (!Sky.isRain(day.code) && (day.snow >= 0.1 || (day.precip < 0.1 && (day.max < 1 || f.days.contains { $0.snow >= 0.5 }))))
         return snowy ? ("Snow", snow(day.snow)) : ("Rain", rain(day.precip))
     }
 }

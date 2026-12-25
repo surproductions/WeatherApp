@@ -318,6 +318,8 @@ final class WeatherTests: XCTestCase {
         XCTAssertEqual(s.total(f.days[0], in: f).amount, "6.2 cm")
         XCTAssertEqual(s.total(f.days[1], in: f).name, "Rain")
         XCTAssertEqual(s.total(f.days[2], in: f).name, "Snow")
+        let dry = Forecast(isSample: false, offset: 0, hours: [], days: [day(0, 0, 0), Day(date: "2026-12-25", code: 0, max: -9, min: -19, precip: 0, snow: 0)])
+        XCTAssertEqual(dry.days.map { s.total($0, in: dry).name }, ["Rain", "Snow"])
         XCTAssertEqual(s.rain(0.4), "0.4 mm")
         XCTAssertEqual(s.rain(0), "0 mm")
         XCTAssertEqual(s.rain(12.3), "12 mm")

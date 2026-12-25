@@ -31,7 +31,8 @@ struct PlacesView: View {
             .navigationTitle("Places")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(store.fahrenheit ? "°F" : "°C") { store.fahrenheit.toggle() }
+                    // as wide as the plus beside it, since two narrow letters are hard to hit
+                    Button { store.fahrenheit.toggle() } label: { Text(store.fahrenheit ? "°F" : "°C").frame(minWidth: 36, minHeight: 36).contentShape(.rect) }
                         .accessibilityLabel("Switch to \(store.fahrenheit ? "Celsius" : "Fahrenheit")")
                 }
                 ToolbarItem(placement: .topBarTrailing) { Button("Add a place", systemImage: "plus") { adding = true } }

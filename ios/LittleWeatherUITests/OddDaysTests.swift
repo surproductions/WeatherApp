@@ -24,7 +24,7 @@ final class OddDaysTests: AppTest {
         field.typeText("Oslo")
         XCTAssertTrue(text("Search can’t reach").waitForExistence(timeout: 40))
         picture("offline-search")
-        app.buttons["Cancel"].firstMatch.tap()
+        leaveSearch()
         try connect(true)
         tab("Today")
         retry.tap()
@@ -207,8 +207,7 @@ final class OddDaysTests: AppTest {
         options.iterationCount = 4
         measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
             for place in ["Zermatt", "Peggy’s Cove", "Marfa", "Tokyo"] {
-                tab("Places")
-                card(place).tap()
+                choose(place)
                 see(place, 10)
                 usleep(600_000)
             }

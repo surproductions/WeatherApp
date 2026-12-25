@@ -94,6 +94,8 @@ test('a day’s total matches how the day is described', () => {
   const days = [{ code: 73, snow: 6, precip: 5 }, { code: 61, snow: 0.3, precip: 4 }, { code: 0, snow: 0, precip: 0 }, { code: 71, snow: 0, precip: 0.1 }], wx = { days };
   assert.deepEqual(days.map((d) => w.fellAsSnow(wx, d)), [true, false, true, true]);
   assert.equal(w.fellAsSnow({ days: [days[2]] }, days[2]), false);
+  const frost = { ...days[2], max: -9 };
+  assert.equal(w.fellAsSnow({ days: [frost] }, frost), true);
 });
 
 test('a search result for a place already on the list is recognised', () => {

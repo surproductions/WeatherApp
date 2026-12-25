@@ -82,6 +82,23 @@ class AppTest: XCTestCase {
     }
     func tab(_ name: String) { app.tabBars.buttons[name].tap() }
     func card(_ place: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", place)).firstMatch }
+    /// Opens a place from the list, which small phones have to scroll for.
+    func choose(_ place: String) {
+        tab("Places")
+        for up in [true, true, false, false, false] {
+            if card(place).exists, card(place).isHittable { break }
+            if up { app.swipeUp() } else { app.swipeDown() }
+        }
+        card(place).tap()
+    }
+    /// Closes the search while typing: first with the button beside the field, a cross since iOS 26, and then with Cancel.
+    func leaveSearch() {
+        let field = app.searchFields.firstMatch, y = field.frame.midY
+        app.buttons.allElementsBoundByIndex.filter { abs($0.frame.midY - y) < 24 }.max { $0.frame.maxX < $1.frame.maxX }?.tap()
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "the search doesn't end")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the search doesn't close")
+    }
     func text(_ start: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
     /// The button that shows the time, such as "3:30 PM".
     var clock: XCUIElement { app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\d+:\\d\\d [AP]M.*")).firstMatch }

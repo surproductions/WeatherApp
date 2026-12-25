@@ -271,8 +271,8 @@ export function sceneAt(place, wx, day, hour) {
   };
 }
 
-/** Whether a day's total is given as snow, in line with how the day is described. A dry day in a snowy week counts as no snow. */
-export const fellAsSnow = (wx, d) => isSnow(d.code) || (!isRain(d.code) && (d.snow >= 0.1 || (d.precip < 0.1 && wx.days.some((x) => x.snow >= 0.5))));
+/** Whether a day's total is given as snow, in line with how the day is described. A dry day counts as no snow in a snowy week or in frost. */
+export const fellAsSnow = (wx, d) => isSnow(d.code) || (!isRain(d.code) && (d.snow >= 0.1 || (d.precip < 0.1 && (d.max < 1 || wx.days.some((x) => x.snow >= 0.5)))));
 
 // only the letters count, since the place directory writes "Peggys Cove"
 const plainName = (p) => p.name.normalize('NFD').replace(/[^\p{L}]/gu, '').toLowerCase();
