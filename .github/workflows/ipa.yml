@@ -1,0 +1,65 @@
+# Publishes the app of a run of "iOS app" early: as soon as its logic tests and the tests on one iPhone have passed.
+name: iPhone app, early
+
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: 'Number of the "iOS app" run', required: true }
+
+concurrency:
+  group: ipa
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  RUN: ${{ inputs.run }}
+
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    outputs: { sha: '${{ steps.find.outputs.sha }}' }
+    steps:
+      - id: find
+        run: |
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq 'select(.path | startswith(".github/workflows/ios.yml")) | .head_sha')
+          [ -n "$sha" ] && echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: commit
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with: { ref: '${{ needs.commit.outputs.sha }}' }
+      - run: |
+          set -o pipefail
+          xcodebuild -project ios/LittleWeather.xcodeproj -scheme LittleWeather -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tail -40
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/LittleWeather.app Payload/
+          test -f Payload/LittleWeather.app/city.diorama
+          lipo -info Payload/LittleWeather.app/LittleWeather
+          zip -qry LittleWeather.ipa Payload
+          ls -l LittleWeather.ipa
+      - uses: actions/upload-artifact@v6
+        with: { name: ipa, path: LittleWeather.ipa, if-no-files-found: error }
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: ipa }
+      - name: Wait for the logic tests and one iPhone
+        run: |
+          passed() { grep -qE "^$1.*"$'\t'"success$" <<< "$JOBS"; }
+          while :; do
+            JOBS=$(gh api "repos/$GH_REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | [.name, .conclusion // "-"] | @tsv' || true)
+            if passed 'test' && passed 'use \([a-z]+, iPhone'; then echo "$JOBS"; break; fi
+            sleep 30
+          done
+      - run: gh release upload ios-latest LittleWeather.ipa --clobber
