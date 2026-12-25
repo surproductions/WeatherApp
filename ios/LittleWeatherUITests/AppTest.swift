@@ -94,7 +94,7 @@ class AppTest: XCTestCase {
     /// Closes the search while typing: first with the button beside the field, a cross since iOS 26, and then with Cancel.
     func leaveSearch() {
         let field = app.searchFields.firstMatch, y = field.frame.midY
-        app.buttons.allElementsBoundByIndex.filter { abs($0.frame.midY - y) < 24 }.max { $0.frame.maxX < $1.frame.maxX }?.tap()
+        app.buttons.allElementsBoundByIndex.filter { abs($0.frame.midY - y) < 24 && $0.isHittable }.max { $0.frame.maxX < $1.frame.maxX }?.tap()
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 5), "the search doesn't end")
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "the search doesn't close")

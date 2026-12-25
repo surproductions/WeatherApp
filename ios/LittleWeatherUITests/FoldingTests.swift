@@ -7,7 +7,16 @@ final class FoldingTests: AppTest {
     private func fold(to degrees: Double) throws {
         let device = XCUIDevice.shared
         guard device.responds(to: NSSelectorFromString("hinge")), let hinge = device.value(forKey: "hinge") as? NSObject else { throw XCTSkip("this phone doesn't fold") }
-        hinge.setValue(degrees * .pi / 180, forKey: "angle")
+        // simulators before iOS 27.3 have a hinge but refuse to move it
+        var refused = false
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        options.issueMatcher = { issue in
+            refused = issue.compactDescription.contains("unsupported on this device")
+            return refused
+        }
+        XCTExpectFailure("this simulator can't be folded", options: options) { hinge.setValue(degrees * .pi / 180, forKey: "angle") }
+        if refused { throw XCTSkip("this simulator can't be folded") }
         sleep(5)
     }
 
@@ -25,7 +34,7 @@ final class FoldingTests: AppTest {
             }
         }
         look("closed")
-        card("Marfa").tap()
+        choose("Marfa")
         see("Marfa")
         curve.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.4)).tap()
         let picked = clock.label

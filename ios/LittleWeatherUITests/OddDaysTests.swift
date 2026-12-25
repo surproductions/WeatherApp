@@ -35,6 +35,9 @@ final class OddDaysTests: AppTest {
     func testReopeningWithoutAConnection() throws {
         try connect(true)
         open(sample: false)
+        // reopening shows the last place chosen, which another test may have changed
+        choose("Tokyo")
+        see("Tokyo", 10)
         XCTAssertTrue(clock.waitForExistence(timeout: 40))
         sleep(6) // all places have to be in before they are kept
         XCTAssertFalse(app.buttons["Sample forecast · Retry"].exists)

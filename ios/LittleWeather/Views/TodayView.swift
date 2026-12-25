@@ -25,6 +25,8 @@ struct TodayView: View {
         }
         .onChange(of: store.currentID) { playing = false; picked = nil }
         .onChange(of: isActive) { if !isActive { playing = false } }
+        // a folding iPhone was seen playing on after the app was left
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in playing = false }
         .task(id: playing) { if playing { await play() } }
     }
 

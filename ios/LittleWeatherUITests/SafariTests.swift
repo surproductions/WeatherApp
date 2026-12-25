@@ -58,7 +58,9 @@ final class SafariTests: AppTest {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(5)
         picture("safari-sideways")
-        XCTAssertTrue(page.buttons["Week"].firstMatch.isHittable)
+        // an iPad on its side shows all three screens at once, without tabs
+        let week = page.buttons["Week"].firstMatch
+        XCTAssertTrue(!week.exists || week.isHittable)
         at(0.5).tap()
         XCTAssertNotNil(pageClock.label.range(of: "^(11:5|12:0)\\d [AP]M", options: .regularExpression), "sideways, noon shows \(pageClock.label)")
     }
