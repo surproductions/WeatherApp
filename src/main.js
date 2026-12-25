@@ -228,12 +228,15 @@ function choose(id) {
   stop();
   Object.assign(state, { current: id, hour: null, date: null });
   save(); go('today'); draw(); pop();
+  if (!$('places').clientWidth) $('place').focus({ preventScroll: true }); // the list has gone, and the keyboard with it
 }
 function removePlace(id) {
+  const i = state.places.findIndex((p) => p.id === id), held = cards.get(id).node.contains(document.activeElement);
   state.places = state.places.filter((p) => p.id !== id);
   failed.delete(id);
   if (state.current === id) { state.current = state.places[0].id; state.hour = null; state.date = null; }
   save(); draw();
+  if (held) cards.get((state.places[i] ?? state.places.at(-1)).id).node.firstChild.focus(); // the keyboard was on what has just gone
 }
 function addPlace(p) {
   const known = state.places.find((x) => W.samePlace(x, p));
