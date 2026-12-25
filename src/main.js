@@ -61,10 +61,12 @@ function fitName() {
   n.style.overflowWrap = '';
 }
 
+const WAITING = 'Looking out of the window…';
 function drawToday() {
   const p = place(), wx = forecasts.get(p.id);
   $('place').textContent = p.name;
-  if (!wx) { $('outlook').textContent = 'Looking out of the window…'; $('temp').textContent = ''; return; }
+  $('today').classList.toggle('waiting', !wx);
+  if (!wx) { $('outlook').textContent = WAITING; $('temp').textContent = ''; return; }
   const now = W.localNow(wx), hour = state.hour ?? now.hour;
   const c = W.conditions(wx, now.day, hour), s = W.sceneAt(p, wx, now.day, hour);
   const o = W.outlook(wx.hours, c.index);
@@ -109,7 +111,8 @@ function drawCurve(p, wx, now, hour) {
 const WARM = [246, 168, 60], COOL = [77, 127, 232];
 function drawWeek() {
   const p = place(), wx = forecasts.get(p.id);
-  if (!wx) { $('weekday').textContent = p.name; $('day-text').textContent = ''; return; }
+  $('week').classList.toggle('waiting', !wx);
+  if (!wx) { $('weekday').textContent = p.name; $('day-text').textContent = WAITING; return; }
   const picked = Math.max(0, wx.days.findIndex((x) => x.date === state.date)), d = wx.days[picked], date = (x) => new Date(`${x}T12:00Z`);
   const name = (x, weekday) => date(x).toLocaleDateString('en', { weekday, timeZone: 'UTC' });
   const s = W.sceneForDay(p, wx, picked);
@@ -167,7 +170,7 @@ function drawPlaces() {
     c.drop.hidden = state.places.length < 2;
     c.node.classList.toggle('on', p.id === place().id);
     const wx = forecasts.get(p.id);
-    if (!wx) { c.text.textContent = 'Loading…'; c.node.style.cssText = '--a:#4f5f7a;--b:#93a3ba'; return; }
+    if (!wx) { c.text.textContent = 'Loading…'; c.temp.textContent = ''; c.node.style.cssText = '--a:#4f5f7a;--b:#93a3ba'; return; }
     const now = W.localNow(wx), k = W.conditions(wx, now.day, now.hour), s = W.sceneAt(p, wx, now.day, now.hour);
     c.text.textContent = W.outlook(wx.hours, k.index).fact;
     c.temp.textContent = `${deg(k.temp)}°`;
@@ -219,7 +222,7 @@ function tick() {
   for (const [id, f] of forecasts) { const rest = W.fromToday(f); if (rest) forecasts.set(id, rest); else forecasts.delete(id); }
   if (Date.now() - loadedAt > 30 * 60e3) loadAll();
   else if (failed.size && Date.now() - retriedAt > 2 * 60e3) loadEach(state.places.filter((p) => failed.has(p.id)));
-  if (!state.playing) draw();
+  draw();
 }
 setInterval(tick, 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });

@@ -29,6 +29,9 @@ h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; 
 
 .world { flex: 1; position: relative; min-height: 0; margin: 0 -22px; }
 .panel > header { position: relative; z-index: 1; }
+/* without a forecast, whatever the last place left on screen would look like this one's weather */
+:is(#today, #week) > :not(header) { transition: opacity .3s; }
+.waiting > :not(header) { opacity: 0; visibility: hidden; }
 .world canvas { position: absolute; left: 0; top: -90px; width: 100%; height: calc(100% + 90px); touch-action: pan-y; cursor: grab; outline-offset: -8px; border-radius: 24px; }
 .world canvas:active { cursor: grabbing; }
 .world.pop canvas { animation: pop .55s cubic-bezier(.2, 1.4, .4, 1); }
