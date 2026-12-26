@@ -20,7 +20,8 @@ struct PlacesView: View {
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .swipeActions {
-                            if store.places.count > 1 { Button("Remove", systemImage: "trash", role: .destructive) { withAnimation { store.remove(place) } } }
+                            // not marked as destructive: iOS 18 then shows the wrong places in the rows that are left
+                            if store.places.count > 1 { Button("Remove", systemImage: "trash") { withAnimation { store.remove(place) } }.tint(.red) }
                         }
                 }
             }

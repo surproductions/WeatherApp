@@ -87,10 +87,16 @@ final class UsingTheAppTests: AppTest {
         unit.tap()
         XCTAssertNotEqual(card("Tokyo").label, before)
         XCTAssertNotEqual(unit.label, was)
-        for place in ["Tokyo", "Zermatt", "Peggy’s Cove"] {
+        let places = ["Tokyo", "Zermatt", "Peggy’s Cove", "Marfa"]
+        for (i, place) in places.dropLast().enumerated() {
             card(place).swipeLeft()
             app.buttons["Remove"].firstMatch.tap()
             XCTAssertTrue(card(place).waitForNonExistence(timeout: 5), place)
+            // iOS 18 once skipped a place and showed another twice
+            XCTAssertTrue(card(places[i + 1]).waitForExistence(timeout: 5), "\(places[i + 1]) went as well")
+            for left in places[(i + 1)...] {
+                XCTAssertLessThan(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", left)).count, 2, "\(left) is shown twice")
+            }
         }
         card("Marfa").swipeLeft()
         XCTAssertFalse(app.buttons["Remove"].exists, "the last place can be removed")
