@@ -16,10 +16,10 @@ final class SafariTests: AppTest {
         guard FileManager.default.fileExists(atPath: "/tmp/web-version") else { throw XCTSkip("no web version here") }
         safari.launch()
         safari.open(URL(string: "http://localhost:4173/")!)
-        // the clock first: waiting for the name from the start never finds it in iOS 18, though it is there
         XCTAssertTrue(pageClock.waitForExistence(timeout: 90), "the page doesn't open, or has no weather")
         sleep(6)
-        XCTAssertTrue(page.staticTexts["Tokyo"].firstMatch.waitForExistence(timeout: 30), "no name")
+        // not the first match, which iOS 18 never finds here, though the name is there
+        XCTAssertTrue(page.staticTexts["Tokyo"].waitForExistence(timeout: 30), "no name")
         picture("safari-today")
 
         // fingers rarely start exactly on the dot
