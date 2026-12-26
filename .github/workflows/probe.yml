@@ -33,6 +33,8 @@ jobs:
           sudo xcode-select -s /Applications/Xcode_26.3.app
           RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("18.6")))] | last | .identifier')
           ID=$(xcrun simctl create "Test phone" "iPhone 16" "$RUNTIME"); xcrun simctl bootstatus "$ID" -b
+          xcrun simctl openurl "$ID" http://localhost:4173/ || { sleep 60; xcrun simctl openurl "$ID" http://localhost:4173/; } || true
           DD="-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build"
           xcodebuild $DD -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error:|TEST BUILD"
-          xcodebuild $DD -only-testing:LittleWeatherUITests/SafariTests/testLook -collect-test-diagnostics never test-without-building 2>&1 | grep -E "error:|LOOK|Test Case.*(passed|failed)"
+          sleep 60
+          for try in 1 2 3; do xcodebuild $DD -only-testing:LittleWeatherUITests/SafariTests/testLook -collect-test-diagnostics never test-without-building 2>&1 | grep -E "error:|LOOK|Test Case.*(passed|failed)" && break; done
