@@ -1,0 +1,38 @@
+# Temporary: lists what Safari on iOS 18 reports for the web version.
+name: probe
+on: { workflow_dispatch: }
+permissions: { contents: read }
+env: { PROJECT: ios/LittleWeather.xcodeproj }
+jobs:
+  look:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          npm ci --no-audit --no-fund; npx vite build
+          cp -R dist plain; sed -i '' 's/<h1 id="place" tabindex="-1">/<h1 id="place">/' plain/index.html; grep -c '<h1 id="place">' plain/index.html
+          (cd dist && nohup python3 -m http.server 4173 >/dev/null 2>&1 &); (cd plain && nohup python3 -m http.server 4174 >/dev/null 2>&1 &)
+          python3 - <<'P'
+          p = 'ios/LittleWeatherUITests/SafariTests.swift'; s = open(p).read()
+          i = s.index('    func testTheWebVersion()')
+          open(p, 'w').write(s[:i] + '''    func testLook() {
+                  for port in [4173, 4174, 4173] {
+                      safari.launch()
+                      safari.open(URL(string: "http://localhost:\\(port)/")!)
+                      _ = pageClock.waitForExistence(timeout: 90)
+                      sleep(8)
+                      let any = page.descendants(matching: .any).matching(NSPredicate(format: "label == 'Tokyo'"))
+                      print("LOOK \\(port) web views \\(safari.webViews.count) texts \\(page.staticTexts["Tokyo"].exists) any \\(any.count) others \\(page.otherElements["Tokyo"].exists)")
+                      for line in page.debugDescription.split(separator: "\\n").prefix(70) { print("LOOK", port, line) }
+                      safari.terminate()
+                  }
+              }
+          ''' + s[i:])
+          P
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          RUNTIME=$(xcrun simctl list runtimes available -j | jq -r '[.runtimes[] | select(.platform == "iOS" and (.version | startswith("18.6")))] | last | .identifier')
+          ID=$(xcrun simctl create "Test phone" "iPhone 16" "$RUNTIME"); xcrun simctl bootstatus "$ID" -b
+          DD="-project $PROJECT -scheme LittleWeather -destination id=$ID -derivedDataPath build"
+          xcodebuild $DD -only-testing:LittleWeatherUITests CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | grep -E "error:|TEST BUILD"
+          xcodebuild $DD -only-testing:LittleWeatherUITests/SafariTests/testLook -collect-test-diagnostics never test-without-building 2>&1 | grep -E "error:|LOOK|Test Case.*(passed|failed)"
